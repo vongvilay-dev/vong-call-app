@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Vong Call · ໂທ + ເມນູແຊັດຄົບວົງຈອນ</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="style.css?v=20261209" />
 
   <!-- Firebase Compat SDK (v10) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -23,14 +23,14 @@
 
     <!-- ເມນູຫຼັກ -->
     <div class="nav-tabs">
-      <button id="tabCall" class="tab-btn active" onclick="switchMainTab('call')">ໂທ + ວິດີໂອ</button>
-      <button id="tabChat" class="tab-btn" onclick="switchMainTab('chat')">ເມນູແຊັດ</button>
+      <button id="tabCall" class="tab-btn active" type="button" onclick="switchMainTab('call')">ໂທ + ວິດີໂອ</button>
+      <button id="tabChat" class="tab-btn" type="button" onclick="switchMainTab('chat')">ເມນູແຊັດ</button>
     </div>
 
     <!-- ID ຂອງເຮົາ ແລະ ຄົນທີ່ເລືອກ -->
     <div class="row">
       <input id="myId" type="text" placeholder="ID ຂອງເຮົາ (ເຊັ່ນ 96944959)" oninput="onIdentityChange()" />
-      <button class="btn-save" onclick="saveMyId()">ບັນທຶກ ID</button>
+      <button class="btn-save" type="button" onclick="saveMyId()">ບັນທຶກ ID</button>
     </div>
 
     <div class="row">
@@ -40,20 +40,20 @@
     <!-- ສ່ວນໂທອອກ + ວິດີໂອ -->
     <div id="callSection">
       <div id="preCallActions" class="row action-row" style="margin-bottom: 8px;">
-        <button class="btn-call" onclick="startDirectCall()">ໂທອອກ (Call ID)</button>
-        <button class="btn-join" onclick="manualJoinCurrentInput()">ເຂົ້າສາຍ</button>
-        <button class="btn-hangup" onclick="hangUpCall()">ວາງສາຍ</button>
+        <button class="btn-call" type="button" onclick="startDirectCall()">ໂທອອກ (Call ID)</button>
+        <button class="btn-join" type="button" onclick="manualJoinCurrentInput()">ເຂົ້າສາຍ</button>
+        <button class="btn-hangup" type="button" onclick="hangUpCall()">ວາງສາຍ</button>
       </div>
 
       <!-- ໜ້າຈໍຕອນໂທລົມ: ຈໍຫຼັກເຕັມໜ້າ + ຮູບ 4 ແຈນ້ອຍເບື້ອງຂວາ + ປຸ່ມຄວບຄຸມ -->
       <div id="callStage" class="call-stage">
-        <div id="mainVideoBox" class="main-video-box" onclick="swapMainAndPip()">
+        <div id="mainVideoBox" class="main-video-box" onclick="swapMainAndPip(event)">
           <video id="remoteVideo" autoplay playsinline></video>
           <span id="mainVideoLabel" class="video-label">ປາຍທາງ (ເຕັມຈໍ)</span>
           <span id="remoteHandBadge" class="hand-tag" style="display: none;">✋ ຍົກມື</span>
         </div>
 
-        <div id="pipVideoBox" class="pip-video-box" onclick="swapMainAndPip()" title="ກົດເພື່ອສະຫຼັບໜ້າຈໍ">
+        <div id="pipVideoBox" class="pip-video-box" onclick="swapMainAndPip(event)" title="ກົດເພື່ອສະຫຼັບໜ້າຈໍ">
           <video id="localVideo" autoplay playsinline muted></video>
           <span id="pipVideoLabel" class="pip-label">ກ້ອງເຮົາ</span>
           <span id="localHandBadge" class="hand-tag" style="display: none;">✋ ຍົກມື</span>
@@ -63,12 +63,12 @@
 
         <!-- ແຖບຄວບຄຸມຕອນໂທອອກ/ລົມສາຍ -->
         <div id="inCallControls" class="in-call-overlay" style="display: none;">
-          <button id="raiseHandBtn" class="btn-ctrl" onclick="toggleRaiseHand()">✋ ຍົກມື</button>
-          <button id="muteMicBtn" class="btn-ctrl" onclick="toggleMicMute()">🎤 ປິດສຽງ</button>
-          <button id="toggleCamBtn" class="btn-ctrl" onclick="toggleCameraVideo()">📷 ປິດກ້ອງ</button>
-          <button class="btn-ctrl btn-ctrl-chat" onclick="openChatMenuDuringCall()">💬 ແຊັດ</button>
-          <button class="btn-ctrl btn-ctrl-swap" onclick="swapMainAndPip()">⇄ ສະຫຼັບ</button>
-          <button class="btn-ctrl btn-ctrl-end" onclick="hangUpCall()">ວາງສາຍ</button>
+          <button id="raiseHandBtn" class="btn-ctrl" type="button" onclick="toggleRaiseHand()">✋ ຍົກມື</button>
+          <button id="muteMicBtn" class="btn-ctrl" type="button" onclick="toggleMicMute()">🎤 ປິດສຽງ</button>
+          <button id="toggleCamBtn" class="btn-ctrl" type="button" onclick="toggleCameraVideo()">📷 ປິດກ້ອງ</button>
+          <button class="btn-ctrl btn-ctrl-chat" type="button" onclick="openChatMenuDuringCall()">💬 ແຊັດ</button>
+          <button class="btn-ctrl btn-ctrl-swap" type="button" onclick="swapMainAndPip(event)">⇄ ສະຫຼັບ</button>
+          <button class="btn-ctrl btn-ctrl-end" type="button" onclick="hangUpCall()">ວາງສາຍ</button>
         </div>
       </div>
     </div>
@@ -100,24 +100,24 @@
 
       <!-- ແຖບສະຕິກເກີ -->
       <div class="sticker-bar">
-        <button class="sticker-btn" onclick="sendSticker('😊')">😊</button>
-        <button class="sticker-btn" onclick="sendSticker('😂')">😂</button>
-        <button class="sticker-btn" onclick="sendSticker('😍')">😍</button>
-        <button class="sticker-btn" onclick="sendSticker('🔥')">🔥</button>
-        <button class="sticker-btn" onclick="sendSticker('🙏')">🙏</button>
-        <button class="sticker-btn" onclick="sendSticker('📞')">📞</button>
-        <button class="sticker-btn" onclick="sendSticker('🎉')">🎉</button>
+        <button class="sticker-btn" type="button" onclick="sendSticker('😊')">😊</button>
+        <button class="sticker-btn" type="button" onclick="sendSticker('😂')">😂</button>
+        <button class="sticker-btn" type="button" onclick="sendSticker('😍')">😍</button>
+        <button class="sticker-btn" type="button" onclick="sendSticker('🔥')">🔥</button>
+        <button class="sticker-btn" type="button" onclick="sendSticker('🙏')">🙏</button>
+        <button class="sticker-btn" type="button" onclick="sendSticker('📞')">📞</button>
+        <button class="sticker-btn" type="button" onclick="sendSticker('🎉')">🎉</button>
       </div>
 
       <!-- ແຖບເມນູຮູບພາບ (ເລືອກຮູບ + ກ້ອງ) / ວິດີໂອ / ໄຟລ໌ / ສຽງ / ໂລເຄຊັ່ນ / ໄລ -->
       <div class="media-toolbar">
-        <button class="btn-tool" onclick="document.getElementById('fileImageInput').click()">ຮູບພາບ</button>
-        <button class="btn-cam" onclick="openCameraModal()">ກ້ອງ</button>
-        <button class="btn-tool" onclick="document.getElementById('fileVideoInput').click()">ວິດີໂອ</button>
-        <button class="btn-tool" onclick="document.getElementById('fileAnyInput').click()">ໄຟລ໌</button>
-        <button id="voiceBtn" class="btn-voice" onclick="toggleVoiceRecording()">ສຽງ</button>
-        <button class="btn-loc" onclick="sendLocationMessage()">ໂລເຄຊັ່ນ</button>
-        <button class="btn-like" onclick="sendLikeMessage()">👍 ໄລ</button>
+        <button class="btn-tool" type="button" onclick="document.getElementById('fileImageInput').click()">ຮູບພາບ</button>
+        <button class="btn-cam" type="button" onclick="openCameraModal()">ກ້ອງ</button>
+        <button class="btn-tool" type="button" onclick="document.getElementById('fileVideoInput').click()">ວິດີໂອ</button>
+        <button class="btn-tool" type="button" onclick="document.getElementById('fileAnyInput').click()">ໄຟລ໌</button>
+        <button id="voiceBtn" class="btn-voice" type="button" onclick="toggleVoiceRecording()">ສຽງ</button>
+        <button class="btn-loc" type="button" onclick="sendLocationMessage()">ໂລເຄຊັ່ນ</button>
+        <button class="btn-like" type="button" onclick="sendLikeMessage()">👍 ໄລ</button>
       </div>
 
       <input id="fileImageInput" type="file" accept="image/*" style="display:none" onchange="handleMediaFile(event, 'image')" />
@@ -133,7 +133,7 @@
           oninput="notifyTyping()"
           onkeydown="if(event.key==='Enter'){event.preventDefault();sendTextMessage();}"
         />
-        <button class="btn-send" onclick="sendTextMessage()">ສົ່ງ</button>
+        <button class="btn-send" type="button" onclick="sendTextMessage()">ສົ່ງ</button>
       </div>
     </div>
 
@@ -146,17 +146,17 @@
     <div class="camera-card">
       <div class="section-title">
         <span>ຖ່າຍຮູບສົ່ງແຊັດ</span>
-        <button class="btn-tool" onclick="switchCameraFacing()">ສະຫຼັບກ້ອງ</button>
+        <button class="btn-tool" type="button" onclick="switchCameraFacing()">ສະຫຼັບກ້ອງ</button>
       </div>
       <video id="photoCamVideo" autoplay playsinline muted></video>
       <canvas id="photoCamCanvas" style="display: none;"></canvas>
       <div class="row">
-        <button class="btn-call" onclick="captureAndSendPhoto()">ຖ່າຍ ແລະ ສົ່ງ</button>
-        <button class="btn-hangup" onclick="closeCameraModal()">ປິດ</button>
+        <button class="btn-call" type="button" onclick="captureAndSendPhoto()">ຖ່າຍ ແລະ ສົ່ງ</button>
+        <button class="btn-hangup" type="button" onclick="closeCameraModal()">ປິດ</button>
       </div>
     </div>
   </div>
 
-  <script src="./app.js"></script>
+  <script src="app.js?v=20261209"></script>
 </body>
 </html>
