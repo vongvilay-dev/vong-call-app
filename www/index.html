@@ -1,56 +1,473 @@
-
 <!DOCTYPE html>
 <html lang="lo">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vong Call - WebRTC</title>
+  <title>Vong Call - Direct ID Call (WebRTC + Firestore + FCM)</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
-    .card { max-width: 520px; margin: 0 auto; background: #1e293b; border-radius: 14px; padding: 16px; }
-    h2 { margin: 0 0 12px; font-size: 20px; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    h2 { margin: 0 0 14px; font-size: 1.15rem; }
     .row { display: flex; gap: 8px; margin-bottom: 10px; }
-    input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; }
-    button { padding: 10px 14px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
-    .btn-primary { background: #22c55e; color: #052e16; }
-    .btn-danger { background: #ef4444; color: #fff; }
-    .btn-sec { background: #334155; color: #f8fafc; }
-    .videos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-    video { width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 10px; object-fit: cover; }
-    .status { margin-top: 10px; font-size: 13px; color: #94a3b8; word-break: break-all; }
+    input {
+      flex: 1;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      font-size: 1rem;
+    }
+    button {
+      padding: 11px 14px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      font-size: 0.95rem;
+    }
+    .btn-save { background: #3b82f6; }
+    .btn-call { background: #16a34a; flex: 1; }
+    .btn-join { background: #475569; flex: 1; }
+    .btn-hangup { background: #dc2626; }
+    .videos {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    video {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border-radius: 12px;
+      object-fit: cover;
+    }
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      font-size: 0.9rem;
+      color: #cbd5e1;
+      word-break: break-word;
+    }
+    .token-box {
+      margin-top: 8px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      word-break: break-all;
+    }
   </style>
+
+  <!-- Firebase Compat SDK (v10) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 <body>
   <div class="card">
-    <h2>Vong Call (WebRTC + Firestore)</h2>
+    <h2>Vong Call (ID ໂດຍກົງ · WebRTC + Firestore)</h2>
 
+    <!-- ID ຂອງເຮົາ -->
     <div class="row">
-      <input id="myId" placeholder="ID ຂອງຂ້ອຍ (ເຊັ່ນ user_a)" />
-      <button class="btn-sec" id="saveUserBtn">ບັນທຶກ ID</button>
+      <input id="myId" type="text" placeholder="ID ຂອງເຮົາ (ເຊັ່ນ 999333)" />
+      <button class="btn-save" onclick="saveMyId()">ບັນທຶກ ID</button>
     </div>
 
+    <!-- ID ປາຍທາງທີ່ຢາກໂທຫາໂດຍກົງ -->
     <div class="row">
-      <input id="roomId" placeholder="ລະຫັດຫ້ອງໂທ (Call ID ເຊັ່ນ room_123)" />
+      <input id="targetId" type="text" placeholder="ປ້ອນ ID ປາຍທາງທີ່ຢາກໂທຫາ" />
     </div>
 
+    <!-- ປຸ່ມໂທອອກ / ເຂົ້າສາຍ / ວາງສາຍ -->
     <div class="row">
-      <button class="btn-primary" id="startCallBtn">ໂທອອກ (Create Call)</button>
-      <button class="btn-sec" id="joinCallBtn">ຮັບ/ເຂົ້າສາຍ (Join)</button>
-      <button class="btn-danger" id="hangupBtn">ວາງສາຍ</button>
+      <button class="btn-call" onclick="startDirectCall()">ໂທອອກ (Call ID)</button>
+      <button class="btn-join" onclick="manualJoinCurrentInput()">ເຂົ້າສາຍ</button>
+      <button class="btn-hangup" onclick="hangUpCall()">ວາງສາຍ</button>
     </div>
 
+    <!-- ວິດີໂອເຄື່ອງເຮົາ ແລະ ຝ່າຍກົງຂ້າມ -->
     <div class="videos">
-      <video id="localVideo" autoplay muted playsinline></video>
+      <video id="localVideo" autoplay playsinline muted></video>
       <video id="remoteVideo" autoplay playsinline></video>
     </div>
 
-    <div class="status" id="statusText">ພ້ອມໃຊ້ງານ...</div>
+    <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາບັນທຶກ ID ຂອງທ່ານ</div>
+    <div id="tokenInfo" class="token-box">FCM Token: ກຳລັງລໍຖ້າ...</div>
   </div>
 
-  <!-- Firebase Compat SDK (ໃຊ້ງານງ່າຍໃນ Vanilla JS + Capacitor) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="./app.js"></script>
+  <script>
+    // 1) ຕັ້ງຄ່າ Firebase Config ຂອງທ່ານ
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    // 2) URL ຂອງ Node.js Server ທີ່ສົ່ງ FCM
+    const NODE_FCM_URL = "https://YOUR_NODE_SERVER_URL/api/send-call-push";
+
+    // 3) ຕັ້ງຄ່າ STUN/TURN Servers ສຳລັບ WebRTC
+    const rtcConfig = {
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" }
+      ]
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let currentFcmToken = localStorage.getItem("vong_call_fcm_token") || "";
+    let localStream = null;
+    let peerConnection = null;
+    let currentRoomId = null;
+    let callDocUnsub = null;
+    let remoteCandidatesUnsub = null;
+    let incomingCallsUnsub = null;
+
+    function setStatus(msg) {
+      document.getElementById("statusText").textContent = msg;
+      console.log("[VongCall]", msg);
+    }
+
+    function updateTokenDisplay(token) {
+      const el = document.getElementById("tokenInfo");
+      el.textContent = token ? `FCM Token: ${token.slice(0, 28)}...` : "FCM Token: ຍັງບໍ່ມີ token";
+    }
+
+    // ຮັບ FCM Token ຈາກ MainActivity.kt
+    window.onNativeFcmToken = function (token) {
+      if (!token) return;
+      currentFcmToken = token;
+      localStorage.setItem("vong_call_fcm_token", token);
+      updateTokenDisplay(token);
+
+      const myId = (document.getElementById("myId").value || localStorage.getItem("vong_call_my_id") || "").trim();
+      if (myId) {
+        saveUserToFirestore(myId, token);
+      }
+    };
+
+    async function saveUserToFirestore(myId, token) {
+      const payload = {
+        userId: myId,
+        updatedAt: Date.now()
+      };
+      if (token) {
+        payload.fcmToken = token;
+      }
+      await db.collection("users").doc(myId).set(payload, { merge: true });
+    }
+
+    async function saveMyId() {
+      const myId = document.getElementById("myId").value.trim();
+      if (!myId) {
+        setStatus("ກະລຸນາປ້ອນ ID ຂອງທ່ານກ່ອນ");
+        return;
+      }
+      localStorage.setItem("vong_call_my_id", myId);
+      const token = currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "";
+      await saveUserToFirestore(myId, token);
+      listenForIncomingCalls(myId);
+      setStatus(`ບັນທຶກ ID "${myId}" ສຳເລັດແລ້ວ (ພ້ອມຮັບສາຍ)`);
+    }
+
+    // ຟັງສາຍເຂົ້າແບບ real-time ໃນ Firestore ຕອນແອັບເປີດຢູ່
+    function listenForIncomingCalls(myId) {
+      if (incomingCallsUnsub) incomingCallsUnsub();
+      incomingCallsUnsub = db.collection("calls")
+        .where("targetId", "==", myId)
+        .where("status", "==", "ringing")
+        .onSnapshot((snapshot) => {
+          snapshot.docChanges().forEach((change) => {
+            if (change.type === "added") {
+              const callData = change.doc.data();
+              const roomId = callData.roomId;
+              const callerId = callData.callerId || "ບໍ່ຮູ້ຊື່";
+              if (roomId && roomId !== currentRoomId) {
+                const accept = confirm(`ມີສາຍໂທເຂົ້າຈາກ ID: ${callerId}\nຕ້ອງການຮັບສາຍບໍ່?`);
+                if (accept) {
+                  joinCallByRoomId(roomId);
+                } else {
+                  db.collection("calls").doc(roomId).update({ status: "rejected" }).catch(() => {});
+                }
+              }
+            }
+          });
+        });
+    }
+
+    async function ensureLocalMedia() {
+      if (localStream) return localStream;
+      localStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true
+      });
+      document.getElementById("localVideo").srcObject = localStream;
+      return localStream;
+    }
+
+    function createPeerConnection(roomId, isCaller) {
+      if (peerConnection) {
+        peerConnection.close();
+      }
+      const pc = new RTCPeerConnection(rtcConfig);
+
+      if (localStream) {
+        localStream.getTracks().forEach((track) => {
+          pc.addTrack(track, localStream);
+        });
+      }
+
+      pc.ontrack = (event) => {
+        const remoteVideo = document.getElementById("remoteVideo");
+        if (event.streams && event.streams[0]) {
+          remoteVideo.srcObject = event.streams[0];
+        }
+      };
+
+      const localCandidatesCol = db.collection("calls").doc(roomId)
+        .collection(isCaller ? "callerCandidates" : "calleeCandidates");
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          localCandidatesCol.add(event.candidate.toJSON()).catch((e) => console.error(e));
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        setStatus(`ສະຖານະການເຊື່ອມຕໍ່ WebRTC: ${pc.connectionState}`);
+      };
+
+      peerConnection = pc;
+      return pc;
+    }
+
+    // ໂທຫາ ID ປາຍທາງໂດຍກົງ (ສ້າງ roomId ອັດຕະໂນມັດ + ຍິງ FCM ຜ່ານ Node.js)
+    async function startDirectCall() {
+      try {
+        const callerId = (document.getElementById("myId").value || localStorage.getItem("vong_call_my_id") || "").trim();
+        const targetId = document.getElementById("targetId").value.trim();
+
+        if (!callerId) {
+          setStatus("ກະລຸນາປ້ອນ ແລະ ບັນທຶກ ID ຂອງທ່ານກ່ອນ");
+          return;
+        }
+        if (!targetId) {
+          setStatus("ກະລຸນາປ້ອນ ID ປາຍທາງທີ່ຢາກໂທຫາ");
+          return;
+        }
+
+        localStorage.setItem("vong_call_my_id", callerId);
+        await saveUserToFirestore(callerId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "");
+
+        const targetDoc = await db.collection("users").doc(targetId).get();
+        if (!targetDoc.exists) {
+          setStatus(`ບໍ່ພົບຜູ້ໃຊ້ ID "${targetId}" ໃນລະບົບ`);
+          return;
+        }
+
+        const roomId = `call_${callerId}_${targetId}_${Date.now()}`;
+        currentRoomId = roomId;
+
+        setStatus(`ກຳລັງເປີດກ້ອງ/ໄມ ແລະ ໂທຫາ ID ${targetId}...`);
+        await ensureLocalMedia();
+
+        const pc = createPeerConnection(roomId, true);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+
+        const callRef = db.collection("calls").doc(roomId);
+        await callRef.set({
+          roomId,
+          callerId,
+          callerName: callerId,
+          targetId,
+          status: "ringing",
+          offer: { type: offer.type, sdp: offer.sdp },
+          createdAt: Date.now()
+        });
+
+        // ຟັງຄຳຕອບ (answer) ຈາກປາຍທາງ
+        callDocUnsub = callRef.onSnapshot(async (snap) => {
+          if (!snap.exists) return;
+          const data = snap.data();
+          if (data.answer && !pc.currentRemoteDescription) {
+            await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+            setStatus(`ເຊື່ອມຕໍ່ສາຍກັບ ID ${targetId} ແລ້ວ`);
+          }
+          if (data.status === "rejected") {
+            setStatus(`ID ${targetId} ປະຕິເສດສາຍ`);
+            cleanupPeerOnly();
+          } else if (data.status === "ended") {
+            setStatus("ສາຍຖືກວາງແລ້ວ");
+            cleanupPeerOnly();
+          }
+        });
+
+        // ຟັງ ICE candidates ຈາກຝ່າຍຮັບສາຍ
+        remoteCandidatesUnsub = callRef.collection("calleeCandidates").onSnapshot((snap) => {
+          snap.docChanges().forEach(async (change) => {
+            if (change.type === "added") {
+              await pc.addIceCandidate(new RTCIceCandidate(change.doc.data()));
+            }
+          });
+        });
+
+        // ສັ່ງ Node.js ສົ່ງ FCM Push ໄປປຸກເຄື່ອງປາຍທາງ (ເຖິງປິດແອັບຢູ່)
+        const resp = await fetch(NODE_FCM_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetUserId: targetId,
+            callerId,
+            callerName: callerId,
+            roomId
+          })
+        });
+
+        const result = await resp.json();
+        if (!resp.ok || !result.ok) {
+          setStatus(`ສ້າງສາຍແລ້ວ ແຕ່ສົ່ງ FCM ບໍ່ສຳເລັດ: ${result.error || resp.status}`);
+        } else {
+          setStatus(`ກຳລັງໂທຫາ ID ${targetId} (ສົ່ງ FCM ປຸກແລ້ວ)...`);
+        }
+      } catch (err) {
+        console.error(err);
+        setStatus(`ເກີດຂໍ້ຜິດພາດຕອນໂທອອກ: ${err.message}`);
+      }
+    }
+
+    // ຮັບສາຍ / ເຂົ້າຫ້ອງຕາມ roomId
+    async function joinCallByRoomId(roomId) {
+      try {
+        if (!roomId) return;
+        currentRoomId = roomId;
+        setStatus(`ກຳລັງເຂົ້າສາຍຫ້ອງ ${roomId}...`);
+
+        await ensureLocalMedia();
+        const callRef = db.collection("calls").doc(roomId);
+        const snap = await callRef.get();
+
+        if (!snap.exists || !snap.data().offer) {
+          setStatus("ບໍ່ພົບຂໍ້ມູນສາຍໂທໃນລະບົບ");
+          return;
+        }
+
+        const callData = snap.data();
+        const pc = createPeerConnection(roomId, false);
+
+        await pc.setRemoteDescription(new RTCSessionDescription(callData.offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+
+        await callRef.update({
+          status: "accepted",
+          answer: { type: answer.type, sdp: answer.sdp },
+          answeredAt: Date.now()
+        });
+
+        // ຟັງ ICE candidates ຈາກຝ່າຍໂທອອກ
+        remoteCandidatesUnsub = callRef.collection("callerCandidates").onSnapshot((snapCand) => {
+          snapCand.docChanges().forEach(async (change) => {
+            if (change.type === "added") {
+              await pc.addIceCandidate(new RTCIceCandidate(change.doc.data()));
+            }
+          });
+        });
+
+        callDocUnsub = callRef.onSnapshot((docSnap) => {
+          if (!docSnap.exists) return;
+          const st = docSnap.data().status;
+          if (st === "ended") {
+            setStatus("ຝ່າຍກົງຂ້າມວາງສາຍແລ້ວ");
+            cleanupPeerOnly();
+          }
+        });
+
+        setStatus("ຮັບສາຍສຳເລັດ — ກຳລັງເຊື່ອມຕໍ່ສຽງ/ພາບ");
+      } catch (err) {
+        console.error(err);
+        setStatus(`ເກີດຂໍ້ຜິດພາດຕອນຮັບສາຍ: ${err.message}`);
+      }
+    }
+
+    function manualJoinCurrentInput() {
+      const val = document.getElementById("targetId").value.trim();
+      if (!val) {
+        setStatus("ກະລຸນາປ້ອນ roomId ຫຼື ຮັບຜ່ານການແຈ້ງເຕືອນ");
+        return;
+      }
+      joinCallByRoomId(val);
+    }
+
+    function cleanupPeerOnly() {
+      if (callDocUnsub) { callDocUnsub(); callDocUnsub = null; }
+      if (remoteCandidatesUnsub) { remoteCandidatesUnsub(); remoteCandidatesUnsub = null; }
+      if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+      }
+      const remoteVideo = document.getElementById("remoteVideo");
+      if (remoteVideo) remoteVideo.srcObject = null;
+    }
+
+    async function hangUpCall() {
+      if (currentRoomId) {
+        await db.collection("calls").doc(currentRoomId).update({
+          status: "ended",
+          endedAt: Date.now()
+        }).catch(() => {});
+      }
+      cleanupPeerOnly();
+      currentRoomId = null;
+      setStatus("ວາງສາຍແລ້ວ");
+    }
+
+    // ເລີ່ມຕົ້ນຕອນໂຫຼດໜ້າເວັບ / WebView
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedToken = localStorage.getItem("vong_call_fcm_token") || "";
+      currentFcmToken = savedToken;
+      updateTokenDisplay(savedToken);
+
+      const savedId = localStorage.getItem("vong_call_my_id") || "";
+      if (savedId) {
+        document.getElementById("myId").value = savedId;
+        saveUserToFirestore(savedId, savedToken).catch(() => {});
+        listenForIncomingCalls(savedId);
+      }
+
+      // ຖ້າເປີດມາຈາກການກົດຮັບສາຍ (incoming_room_id + auto_join_call=1)
+      const params = new URLSearchParams(window.location.search);
+      const incomingRoom = params.get("incoming_room_id");
+      const autoJoin = params.get("auto_join_call") === "1";
+
+      if (incomingRoom && autoJoin) {
+        setTimeout(() => {
+          joinCallByRoomId(incomingRoom);
+        }, 600);
+      }
+    });
+  </script>
 </body>
 </html>
