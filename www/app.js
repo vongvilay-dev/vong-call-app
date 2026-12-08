@@ -462,8 +462,92 @@ function toggleCameraVideo() {
   refreshInCallControlsUI(true);
   setStatus(isCameraOff ? "ປິດວິດີໂອແລ້ວ" : "ເປີດວິດີໂອແລ້ວ");
 }
+async function switchLocalCameraFacing() {
+  const prevFacing = localFacingMode;
+  const nextFacing = prevFacing === "user" ? "environment" : "user";
 
-switchLocalCameraFacing
+  try {
+    setStatus(nextFacing === "environment" ? "ກຳລັງປິດກ້ອງໜ້າ ແລະ ເປີດກ້ອງຫຼັງ..." : "ກຳລັງປິດກ້ອງຫຼັງ ແລະ ເປີດກ້ອງໜ້າ...");
+
+    // 1. ປິດ video track ເກົ່າກ່ອນເພື່ອປົດລັອກ hardware ກ້ອງໃນມືຖື
+    if (localStream) {
+      localStream.getVideoTracks().forEach((track) => {
+        track.stop();
+      });
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 120));
+
+    // 2. ລອງເປີດກ້ອງໃໝ່ (ລອງແບບ exact ກ່ອນ ແລ້ວ fallback ເປັນ ideal)
+    let nextVideoStream = null;
+    try {
+      nextVideoStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: nextFacing } },
+        audio: false
+      });
+    } catch (_) {
+      nextVideoStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: nextFacing } },
+        audio: false
+      });
+    }
+
+    const newVideoTrack = nextVideoStream.getVideoTracks()[0];
+    if (!newVideoTrack) {
+      throw new Error("ບໍ່ພົບ track ວິດີໂອຂອງກ້ອງໃໝ່");
+    }
+    newVideoTrack.enabled = !isCameraOff;
+
+    // 3. ປ່ຽນ track ໃນ WebRTC PeerConnection
+    if (peerConnection) {
+      const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (videoSender) {
+        await videoSender.replaceTrack(newVideoTrack);
+      }
+    }
+
+    // 4. ອັບເດດ localStream ໂດຍຮັກສາ audio track ເດີມໄວ້
+    const audioTracks = localStream ? localStream.getAudioTracks() : [];
+    localStream = new MediaStream([...audioTracks, newVideoTrack]);
+
+    const localVideoEl = document.getElementById("localVideo");
+    if (localVideoEl) {
+      localVideoEl.srcObject = localStream;
+    }
+
+    localFacingMode = nextFacing;
+    renderVideoStageLayout();
+    refreshInCallControlsUI(true);
+    setStatus(localFacingMode === "environment" ? "ສະຫຼັບເປັນກ້ອງຫຼັງແລ້ວ" : "ສະຫຼັບເປັນກ້ອງໜ້າແລ້ວ");
+  } catch (err) {
+    // 5. ຖ້າເປີດກ້ອງໃໝ່ບໍ່ໄດ້ ໃຫ້ກັບໄປເປີດກ້ອງເດີມຄືນ
+    try {
+      const fallbackStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: prevFacing } },
+        audio: false
+      });
+      const fallbackTrack = fallbackStream.getVideoTracks()[0];
+      if (fallbackTrack) {
+        fallbackTrack.enabled = !isCameraOff;
+        if (peerConnection) {
+          const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
+          if (videoSender) {
+            await videoSender.replaceTrack(fallbackTrack);
+          }
+        }
+        const audioTracks = localStream ? localStream.getAudioTracks() : [];
+        localStream = new MediaStream([...audioTracks, fallbackTrack]);
+        const localVideoEl = document.getElementById("localVideo");
+        if (localVideoEl) localVideoEl.srcObject = localStream;
+      }
+    } catch (_) {}
+
+    localFacingMode = prevFacing;
+    renderVideoStageLayout();
+    refreshInCallControlsUI(true);
+    setStatus(`ສະຫຼັບກ້ອງບໍ່ໄດ້: ${err.message}`);
+  }
+}
 function setCallState(inCall, connected = false) {
   const badge = document.getElementById("callStateBadge");
   const callStage = document.getElementById("callStage");
