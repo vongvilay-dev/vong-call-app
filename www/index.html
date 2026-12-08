@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Vong Call · ໂທ + ເມນູແຊັດຄົບວົງຈອນ</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="./style.css" />
 
   <!-- Firebase Compat SDK (v10) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -39,32 +39,36 @@
 
     <!-- ສ່ວນໂທອອກ + ວິດີໂອ -->
     <div id="callSection">
-      <div class="row action-row" style="margin-bottom: 8px;">
+      <div id="preCallActions" class="row action-row" style="margin-bottom: 8px;">
         <button class="btn-call" onclick="startDirectCall()">ໂທອອກ (Call ID)</button>
         <button class="btn-join" onclick="manualJoinCurrentInput()">ເຂົ້າສາຍ</button>
         <button class="btn-hangup" onclick="hangUpCall()">ວາງສາຍ</button>
       </div>
 
-      <!-- ແຖບຄວບຄຸມຕອນໂທອອກ/ລົມສາຍ: ຍົກມື, ປິດເປີດສຽງ, ປິດເປີດກ້ອງ, ເມນູຫ້ອງແຊັດ -->
-      <div id="inCallControls" class="in-call-bar" style="display: none;">
-        <button id="raiseHandBtn" class="btn-ctrl" onclick="toggleRaiseHand()">✋ ຍົກມື</button>
-        <button id="muteMicBtn" class="btn-ctrl" onclick="toggleMicMute()">🎤 ປິດສຽງ</button>
-        <button id="toggleCamBtn" class="btn-ctrl" onclick="toggleCameraVideo()">📷 ປິດກ້ອງ</button>
-        <button class="btn-ctrl btn-ctrl-chat" onclick="openChatMenuDuringCall()">💬 ເມນູຫ້ອງແຊັດ</button>
-      </div>
+      <!-- ໜ້າຈໍຕອນໂທລົມ: ຈໍຫຼັກເຕັມໜ້າ + ຮູບ 4 ແຈນ້ອຍເບື້ອງຂວາ + ປຸ່ມຄວບຄຸມ -->
+      <div id="callStage" class="call-stage">
+        <div id="mainVideoBox" class="main-video-box" onclick="swapMainAndPip()">
+          <video id="remoteVideo" autoplay playsinline></video>
+          <span id="mainVideoLabel" class="video-label">ປາຍທາງ (ເຕັມຈໍ)</span>
+          <span id="remoteHandBadge" class="hand-tag" style="display: none;">✋ ຍົກມື</span>
+        </div>
 
-      <div id="peerHandBanner" class="hand-banner" style="display: none;"></div>
-
-      <div class="videos">
-        <div class="video-box">
+        <div id="pipVideoBox" class="pip-video-box" onclick="swapMainAndPip()" title="ກົດເພື່ອສະຫຼັບໜ້າຈໍ">
           <video id="localVideo" autoplay playsinline muted></video>
-          <span class="video-label">ກ້ອງເຮົາ</span>
+          <span id="pipVideoLabel" class="pip-label">ກ້ອງເຮົາ</span>
           <span id="localHandBadge" class="hand-tag" style="display: none;">✋ ຍົກມື</span>
         </div>
-        <div class="video-box">
-          <video id="remoteVideo" autoplay playsinline></video>
-          <span class="video-label">ປາຍທາງ</span>
-          <span id="remoteHandBadge" class="hand-tag" style="display: none;">✋ ຍົກມື</span>
+
+        <div id="peerHandBanner" class="hand-banner" style="display: none;"></div>
+
+        <!-- ແຖບຄວບຄຸມຕອນໂທອອກ/ລົມສາຍ -->
+        <div id="inCallControls" class="in-call-overlay" style="display: none;">
+          <button id="raiseHandBtn" class="btn-ctrl" onclick="toggleRaiseHand()">✋ ຍົກມື</button>
+          <button id="muteMicBtn" class="btn-ctrl" onclick="toggleMicMute()">🎤 ປິດສຽງ</button>
+          <button id="toggleCamBtn" class="btn-ctrl" onclick="toggleCameraVideo()">📷 ປິດກ້ອງ</button>
+          <button class="btn-ctrl btn-ctrl-chat" onclick="openChatMenuDuringCall()">💬 ແຊັດ</button>
+          <button class="btn-ctrl btn-ctrl-swap" onclick="swapMainAndPip()">⇄ ສະຫຼັບ</button>
+          <button class="btn-ctrl btn-ctrl-end" onclick="hangUpCall()">ວາງສາຍ</button>
         </div>
       </div>
     </div>
@@ -153,6 +157,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
