@@ -2180,3 +2180,56 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   
 });
+const FOOTER_INFO_PAGES = {
+  about: {
+    title: "ກ່ຽວກັບເຮົາ · Vong Call",
+    html: `
+      <div><strong>Vong Call</strong> ແມ່ນແອັບພລິເຄຊັນສື່ສານຜ່ານເວັບ ແລະ ມືຖື ພັດທະນາໂດຍ <strong>Vongvilay</strong> ເພື່ອການໂທສຽງ/ວິດີໂອ ແລະ ສົ່ງຂໍ້ຄວາມແບບທັນທີ.</div>
+      <ul>
+        <li>ຮອງຮັບການໂທວິດີໂອ ແລະ ສຽງແບບ Peer-to-Peer (WebRTC)</li>
+        <li>ມີແຊັດສ່ວນຕົວ ແລະ ກຸ່ມແຊັດພ້ອມຮູບໂປຣໄຟລ໌</li>
+        <li>ປັບປ່ຽນທີມສີໄດ້ (ມືດ, ສະຫວ່າງ, ມໍຣະກົດ)</li>
+      </ul>
+    `
+  },
+  services: {
+    title: "ບໍລິການຂອງພວກເຮົາ",
+    html: `
+      <div>ບໍລິການຫຼັກທີ່ມີໃຫ້ໃຊ້ງານໃນ Vong Call:</div>
+      <ul>
+        <li><strong>ໂທ + ວິດີໂອ:</strong> ໂທອອກ/ຮັບສາຍ, ປິດ-ເປີດໄມ/ກ້ອງ, ສະຫຼັບກ້ອງໜ້າ-ຫຼັງ, ຍົກມື, ແລະ ແຊຣ໌ໜ້າຈໍ (ຕາມອຸປະກອນທີ່ຮອງຮັບ).</li>
+        <li><strong>ແຊັດສ່ວນຕົວ:</strong> ສົ່ງຂໍ້ຄວາມ, ສະຕິກເກີ, ໄລ, ຮູບພາບ, ຖ່າຍຮູບສົ່ງ, ວິດີໂອ, ໄຟລ໌, ຂໍ້ຄວາມສຽງ, ແລະ ໂລເຄຊັ່ນ.</li>
+        <li><strong>ກຸ່ມແຊັດ:</strong> ສ້າງກຸ່ມສົນທະນາ, ເພີ່ມ ID ສະມາຊິກ, ແລະ ສົນທະນາເປັນກຸ່ມ.</li>
+        <li><strong>ຄົ້ນ ID & ໂປຣໄຟລ໌:</strong> ຄົ້ນຫາ ID ເພື່ອນ, ເພີ່ມເພື່ອນ, ແລະ ເພີ່ມ/ແກ້ໄຂ/ລົບ ຮູບໂປຣໄຟລ໌.</li>
+      </ul>
+    `
+  },
+  privacy: {
+    title: "ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ",
+    html: `
+      <div>ພວກເຮົາໃຫ້ຄວາມສຳຄັນກັບຄວາມເປັນສ່ວນຕົວຂອງຜູ້ໃຊ້ງານ:</div>
+      <ul>
+        <li><strong>ບໍ່ສະແດງລາຍຊື່ ID ທັງໝົດ:</strong> ຜູ້ໃຊ້ຕ້ອງຄົ້ນຫາ ID ແບບກົງຕົວ ແລະ ເພີ່ມເພື່ອນເອງ.</li>
+        <li><strong>ການຜູກ ID ກັບເຄື່ອງ:</strong> ລະບົບຜູກ ID ກັບອຸປະກອນເພື່ອຫຼຸດການສວມຮອຍ ID.</li>
+        <li><strong>ການເກັບຂໍ້ມູນ:</strong> ຂໍ້ມູນການຕັ້ງຄ່າ, ປະຫວັດສາຍ, ແລະ ຮູບໂປຣໄຟລ໌ຖືກເກັບໃນ <code>localStorage</code> ແລະ Firebase ຕາມການໃຊ້ງານ.</li>
+        <li><strong>ການປ້ອງກັນໜ້າຈໍ:</strong> ມີລະບົບເບລີໜ້າຈໍເມື່ອອອກຈາກໜ້າແອັບ ຫຼື ພະຍາຍາມແຄັບໜ້າຈໍ.</li>
+      </ul>
+    `
+  }
+};
+
+function openInfoModal(key) {
+  const page = FOOTER_INFO_PAGES[key];
+  if (!page) return;
+  const titleEl = document.getElementById("infoModalTitle");
+  const bodyEl = document.getElementById("infoModalBody");
+  const modalEl = document.getElementById("infoModal");
+  if (titleEl) titleEl.textContent = page.title;
+  if (bodyEl) bodyEl.innerHTML = page.html;
+  if (modalEl) modalEl.style.display = "flex";
+}
+
+function closeInfoModal() {
+  const modalEl = document.getElementById("infoModal");
+  if (modalEl) modalEl.style.display = "none";
+}
