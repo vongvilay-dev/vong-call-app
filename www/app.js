@@ -382,21 +382,34 @@ function refreshInCallControlsUI(showBar) {
   const overlay = document.getElementById("inCallControls");
   const preActions = document.getElementById("preCallActions");
 
-  overlay.style.display = showBar ? "grid" : "none";
-  preActions.style.display = showBar ? "none" : "flex";
+  if (overlay) {
+    overlay.style.display = showBar ? "grid" : "none";
+  }
+  if (preActions) {
+    preActions.style.display = showBar ? "none" : "flex";
+  }
 
   const handBtn = document.getElementById("raiseHandBtn");
-  handBtn.textContent = isHandRaised ? "✋ ລົງມື" : "✋ ຍົກມື";
-  handBtn.classList.toggle("active-state", isHandRaised);
-  document.getElementById("localHandBadge").style.display = isHandRaised ? "inline-block" : "none";
+  if (handBtn) {
+    handBtn.textContent = isHandRaised ? "✋ ລົງມື" : "✋ ຍົກມື";
+    handBtn.classList.toggle("active-state", isHandRaised);
+  }
+  const localHand = document.getElementById("localHandBadge");
+  if (localHand) {
+    localHand.style.display = isHandRaised ? "inline-block" : "none";
+  }
 
   const micBtn = document.getElementById("muteMicBtn");
-  micBtn.textContent = isMicMuted ? "🔇 ເປີດສຽງ" : "🎤 ປິດສຽງ";
-  micBtn.classList.toggle("active-state", isMicMuted);
+  if (micBtn) {
+    micBtn.textContent = isMicMuted ? "🔇 ເປີດສຽງ" : "🎤 ປິດສຽງ";
+    micBtn.classList.toggle("active-state", isMicMuted);
+  }
 
   const camBtn = document.getElementById("toggleCamBtn");
-  camBtn.textContent = isCameraOff ? "🚫 ເປີດວິດີໂອ" : "📷 ປິດວິດີໂອ";
-  camBtn.classList.toggle("active-state", isCameraOff);
+  if (camBtn) {
+    camBtn.textContent = isCameraOff ? "🚫 ເປີດວິດີໂອ" : "📷 ປິດວິດີໂອ";
+    camBtn.classList.toggle("active-state", isCameraOff);
+  }
 
   const switchBtn = document.getElementById("switchFacingBtn");
   if (switchBtn) {
@@ -562,21 +575,27 @@ function setCallState(inCall, connected = false) {
 
   if (inCall) {
     isCallConnected = Boolean(connected);
-    badge.textContent = isCallConnected ? "ກຳລັງລົມສາຍ" : "ກຳລັງໂທ...";
-    badge.style.background = isCallConnected
-      ? "rgba(22, 163, 74, 0.24)"
-      : "rgba(245, 158, 11, 0.24)";
-    badge.style.color = isCallConnected ? "#86efac" : "#fcd34d";
-    badge.style.borderColor = isCallConnected
-      ? "rgba(22, 163, 74, 0.5)"
-      : "rgba(245, 158, 11, 0.5)";
+    if (badge) {
+      badge.textContent = isCallConnected ? "ກຳລັງລົມສາຍ" : "ກຳລັງໂທ...";
+      badge.style.background = isCallConnected
+        ? "rgba(22, 163, 74, 0.24)"
+        : "rgba(245, 158, 11, 0.24)";
+      badge.style.color = isCallConnected ? "#86efac" : "#fcd34d";
+      badge.style.borderColor = isCallConnected
+        ? "rgba(22, 163, 74, 0.5)"
+        : "rgba(245, 158, 11, 0.5)";
+    }
+    const shell = document.getElementById("appShell");
+    if (shell) shell.scrollTop = 0;
     renderVideoStageLayout();
   } else {
     isCallConnected = false;
-    badge.textContent = "ນອກສາຍ";
-    badge.style.background = "rgba(59, 130, 246, 0.2)";
-    badge.style.color = "#93c5fd";
-    badge.style.borderColor = "rgba(59, 130, 246, 0.4)";
+    if (badge) {
+      badge.textContent = "ນອກສາຍ";
+      badge.style.background = "rgba(59, 130, 246, 0.2)";
+      badge.style.color = "#93c5fd";
+      badge.style.borderColor = "rgba(59, 130, 246, 0.4)";
+    }
     isHandRaised = false;
     isMicMuted = false;
     isCameraOff = false;
@@ -584,9 +603,9 @@ function setCallState(inCall, connected = false) {
     renderVideoStageLayout();
     updateRemoteHandUI(false);
   }
+
   refreshInCallControlsUI(Boolean(inCall));
 }
-
 function updateTokenDisplay(token) {
   const el = document.getElementById("tokenInfo");
   if (el) {
