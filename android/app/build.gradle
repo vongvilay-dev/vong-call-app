@@ -5,7 +5,7 @@ android {
     namespace "com.vongvilay.callapp"
     compileSdk 34
     compileSdkVersion 34
-
+ 
     defaultConfig {
         applicationId "com.vongvilay.callapp"
         minSdk 23
