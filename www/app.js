@@ -982,13 +982,17 @@ function refreshInCallControlsUI(showBar) {
   const overlay = document.getElementById("inCallControls");
   const preActions = document.getElementById("preCallActions");
 
+  const hasActiveCall = Boolean(currentRoomId);
+  const shouldShowControls = Boolean(showBar || hasActiveCall);
+
   if (overlay) {
-    overlay.style.display = showBar ? "grid" : "none";
+    overlay.style.display = shouldShowControls ? "grid" : "none";
   }
   if (preActions) {
-    preActions.style.display = showBar ? "none" : "flex";
+    preActions.style.display = shouldShowControls ? "none" : "flex";
   }
 
+  // ຕອນຍັງບໍ່ທັນເຊື່ອມຕໍ່ສາຍ (ກຳລັງໂທອອກ) ປຸ່ມແຊຣ໌ຈໍ / ຍົກມື / ແຊັດ ຍັງໃຊ້ໄດ້ ຫຼື ຈະເນັ້ນ 3 ປຸ່ມຫຼັກກໍໄດ້
   const handBtn = document.getElementById("raiseHandBtn");
   if (handBtn) {
     handBtn.textContent = isHandRaised ? "✋ ລົງມື" : "✋ ຍົກມື";
