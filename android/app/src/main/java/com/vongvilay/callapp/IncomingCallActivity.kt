@@ -14,6 +14,8 @@ class IncomingCallActivity : AppCompatActivity() {
 
     private var roomId: String = ""
     private var callerName: String = ""
+    private var callerView: TextView? = null
+    private var roomView: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,7 +24,6 @@ class IncomingCallActivity : AppCompatActivity() {
         callerName = intent.getStringExtra("callerName") ?: "ຜູ້ໂທ"
         roomId = intent.getStringExtra("roomId") ?: ""
 
-        // ສ້າງ UI ແບບບໍ່ຕ້ອງເພິ່ງ XML layout ກໍແລ່ນໄດ້ທັນທີ
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -37,7 +38,7 @@ class IncomingCallActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
 
-        val callerView = TextView(this).apply {
+        callerView = TextView(this).apply {
             text = callerName
             textSize = 28f
             setTextColor(0xFFFFFFFF.toInt())
@@ -45,7 +46,7 @@ class IncomingCallActivity : AppCompatActivity() {
             setPadding(0, 16, 0, 8)
         }
 
-        val roomView = TextView(this).apply {
+        roomView = TextView(this).apply {
             text = "Room: $roomId"
             textSize = 14f
             setTextColor(0xFF64748B.toInt())
@@ -60,9 +61,10 @@ class IncomingCallActivity : AppCompatActivity() {
 
         val declineBtn = Button(this).apply {
             text = "ປະຕິເສດ"
+            textSize = 16f
             setBackgroundColor(0xFFEF4444.toInt())
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(36, 20, 36, 20)
+            setPadding(44, 24, 44, 24)
             setOnClickListener { stopCallAlertAndFinish() }
         }
 
@@ -70,9 +72,10 @@ class IncomingCallActivity : AppCompatActivity() {
 
         val acceptBtn = Button(this).apply {
             text = "ຮັບສາຍ"
+            textSize = 16f
             setBackgroundColor(0xFF22C55E.toInt())
             setTextColor(0xFF052E16.toInt())
-            setPadding(36, 20, 36, 20)
+            setPadding(44, 24, 44, 24)
             setOnClickListener { acceptAndOpenMainApp() }
         }
 
@@ -86,6 +89,15 @@ class IncomingCallActivity : AppCompatActivity() {
         root.addView(btnRow)
 
         setContentView(root)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        callerName = intent.getStringExtra("callerName") ?: "ຜູ້ໂທ"
+        roomId = intent.getStringExtra("roomId") ?: ""
+        callerView?.text = callerName
+        roomView?.text = "Room: $roomId"
     }
 
     private fun enableWakeAndShowOnLockScreen() {
@@ -129,3 +141,6 @@ class IncomingCallActivity : AppCompatActivity() {
         startService(stopIntent)
     }
 }
+```[cite: 5]
+
+ຢາກໃຫ້ກວດໄຟລ໌ `.kt` ຕໍ່ໄປ (ເຊັ່ນ `IncomingCallService.kt`, `MainActivity.kt`, ຫຼື `VongFirebaseMessagingService.kt`) ບໍ່?
