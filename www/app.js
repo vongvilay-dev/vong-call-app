@@ -113,8 +113,10 @@ function openChatMenuDuringCall() {
 }
 
 // ສະຫຼັບໜ້າຫຼັກເຕັມຈໍ <-> ຮູບ 4 ແຈນ້ອຍເບື້ອງຂວາ
-function swapMainAndPip() {
-  event?.stopPropagation?.();
+function swapMainAndPip(ev) {
+  if (ev && typeof ev.stopPropagation === "function") {
+    ev.stopPropagation();
+  }
   isLocalMainView = !isLocalMainView;
   renderVideoStageLayout();
 }
@@ -128,6 +130,8 @@ function renderVideoStageLayout() {
   const pipLabel = document.getElementById("pipVideoLabel");
   const remoteHand = document.getElementById("remoteHandBadge");
   const localHand = document.getElementById("localHandBadge");
+
+  if (!mainBox || !pipBox || !remoteVideo || !localVideo) return;
 
   if (isLocalMainView) {
     mainBox.insertBefore(localVideo, mainLabel);
@@ -230,14 +234,14 @@ function setCallState(inCall) {
   const badge = document.getElementById("callStateBadge");
   if (inCall) {
     badge.textContent = "ກຳລັງລົມສາຍ";
-    badge.style.background = "rgba(22, 163, 74, 0.22)";
+    badge.style.background = "rgba(22, 163, 74, 0.24)";
     badge.style.color = "#86efac";
-    badge.style.borderColor = "rgba(22, 163, 74, 0.45)";
+    badge.style.borderColor = "rgba(22, 163, 74, 0.5)";
   } else {
     badge.textContent = "ນອກສາຍ";
-    badge.style.background = "rgba(59, 130, 246, 0.18)";
+    badge.style.background = "rgba(59, 130, 246, 0.2)";
     badge.style.color = "#93c5fd";
-    badge.style.borderColor = "rgba(59, 130, 246, 0.35)";
+    badge.style.borderColor = "rgba(59, 130, 246, 0.4)";
     isHandRaised = false;
     isMicMuted = false;
     isCameraOff = false;
