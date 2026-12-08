@@ -177,6 +177,59 @@ button:active {
 .btn-cam { background: #0284c7; padding: 8px 10px; font-size: 0.78rem; }
 .btn-tool { background: #334155; padding: 8px 10px; font-size: 0.78rem; }
 
+/* ແຖບຄວບຄຸມຕອນໂທອອກ/ລົມສາຍ */
+.in-call-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+  background: var(--card-2);
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.btn-ctrl {
+  background: #334155;
+  padding: 8px 6px;
+  font-size: clamp(0.72rem, 2.8vw, 0.82rem);
+  border-radius: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-ctrl.active-state {
+  background: #d97706;
+  color: #fff;
+}
+
+.btn-ctrl-chat {
+  background: #2563eb;
+}
+
+.hand-banner {
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.hand-tag {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.9);
+  color: #0f172a;
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
@@ -454,6 +507,12 @@ video {
   border-radius: 12px;
   background: #000;
   object-fit: cover;
+}
+
+@media (max-width: 420px) {
+  .in-call-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 360px) {
