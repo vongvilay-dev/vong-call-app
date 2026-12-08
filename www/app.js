@@ -463,53 +463,7 @@ function toggleCameraVideo() {
   setStatus(isCameraOff ? "ປິດວິດີໂອແລ້ວ" : "ເປີດວິດີໂອແລ້ວ");
 }
 
-async function switchLocalCameraFacing() {
-  localFacingMode = localFacingMode === "user" ? "environment" : "user";
-  try {
-    setStatus(localFacingMode === "environment" ? "ກຳລັງສະຫຼັບເປັນກ້ອງຫຼັງ..." : "ກຳລັງສະຫຼັບເປັນກ້ອງໜ້າ...");
-    const newStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: localFacingMode } },
-      audio: true
-    });
-
-    const newVideoTrack = newStream.getVideoTracks()[0];
-    const newAudioTrack = newStream.getAudioTracks()[0];
-
-    if (newVideoTrack) {
-      newVideoTrack.enabled = !isCameraOff;
-    }
-    if (newAudioTrack) {
-      newAudioTrack.enabled = !isMicMuted;
-    }
-
-    if (peerConnection && newVideoTrack) {
-      const senders = peerConnection.getSenders();
-      const videoSender = senders.find((s) => s.track && s.track.kind === "video");
-      if (videoSender) {
-        await videoSender.replaceTrack(newVideoTrack);
-      }
-    }
-
-    if (localStream) {
-      localStream.getTracks().forEach((t) => t.stop());
-    }
-
-    localStream = newStream;
-    const localVideoEl = document.getElementById("localVideo");
-    if (localVideoEl) {
-      localVideoEl.srcObject = localStream;
-    }
-
-    renderVideoStageLayout();
-    refreshInCallControlsUI(true);
-    setStatus(localFacingMode === "environment" ? "ສະຫຼັບເປັນກ້ອງຫຼັງແລ້ວ" : "ສະຫຼັບເປັນກ້ອງໜ້າແລ້ວ");
-  } catch (err) {
-    localFacingMode = localFacingMode === "user" ? "environment" : "user";
-    refreshInCallControlsUI(true);
-    setStatus(`ສະຫຼັບກ້ອງບໍ່ໄດ້: ${err.message}`);
-  }
-}
-
+switchLocalCameraFacing
 function setCallState(inCall, connected = false) {
   const badge = document.getElementById("callStateBadge");
   const callStage = document.getElementById("callStage");
