@@ -31,10 +31,25 @@ jobs:
       - name: Install npm dependencies
         run: npm install
 
-      - name: Prepare Android project with google-services.json
+      - name: Prepare Android project and preserve custom files
         run: |
+          rm -rf /tmp/android_backup
+          mkdir -p /tmp/android_backup/java
+
+          if [ -f "android/app/build.gradle" ]; then
+            cp android/app/build.gradle /tmp/android_backup/build.gradle
+          fi
+
           if [ -f "android/app/google-services.json" ]; then
-            cp android/app/google-services.json /tmp/google-services.json
+            cp android/app/google-services.json /tmp/android_backup/google-services.json
+          fi
+
+          if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
+            cp android/app/src/main/AndroidManifest.xml /tmp/android_backup/AndroidManifest.xml
+          fi
+
+          if [ -d "android/app/src/main/java" ]; then
+            find android/app/src/main/java -type f -name "*.kt" -exec cp --parents {} /tmp/android_backup/java/ \;
           fi
 
           if [ ! -f "android/gradlew" ]; then
@@ -42,9 +57,22 @@ jobs:
             npx cap add android
           fi
 
-          if [ -f "/tmp/google-services.json" ]; then
-            mkdir -p android/app
-            cp /tmp/google-services.json android/app/google-services.json
+          mkdir -p android/app/src/main
+
+          if [ -f "/tmp/android_backup/build.gradle" ]; then
+            cp /tmp/android_backup/build.gradle android/app/build.gradle
+          fi
+
+          if [ -f "/tmp/android_backup/google-services.json" ]; then
+            cp /tmp/android_backup/google-services.json android/app/google-services.json
+          fi
+
+          if [ -f "/tmp/android_backup/AndroidManifest.xml" ]; then
+            cp /tmp/android_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
+
+          if [ -d "/tmp/android_backup/java/android/app/src/main/java" ]; then
+            cp -r /tmp/android_backup/java/android/app/src/main/java/* android/app/src/main/java/
           fi
 
           npx cap sync android
