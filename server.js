@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const admin = require("firebase-admin");
+const path = require("path");
 
 const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 let serviceAccount;
@@ -19,11 +20,10 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const app = express();
-const path = require("path");
-app.use(express.static(path.join(__dirname, "www")));
 
 app.use(cors());
 app.use(express.json());
+app.use(express.static(path.join(__dirname, "www")));
 
 app.get("/", (_req, res) => {
   res.json({ ok: true, service: "vong-call-fcm-server" });
@@ -56,17 +56,27 @@ app.post("/api/send-call-push", async (req, res) => {
       });
     }
 
+    const displayCaller = String(callerName || callerId || "ບໍ່ຮູ້ຊື່");
+
     const message = {
       token: fcmToken,
+      notification: {
+        title: "Vong Call",
+        body: `ມີສາຍໂທເຂົ້າຈາກ ID ${displayCaller}`
+      },
       data: {
         type: "incoming_call",
         callerId: String(callerId || ""),
-        callerName: String(callerName || callerId || "ມີສາຍໂທເຂົ້າ"),
+        callerName: displayCaller,
         roomId: String(roomId)
       },
       android: {
         priority: "high",
-        ttl: 30000
+        ttl: 30000,
+        notification: {
+          sound: "default",
+          channelId: "vong_call_channel"
+        }
       }
     };
 
