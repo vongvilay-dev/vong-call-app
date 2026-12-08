@@ -111,6 +111,7 @@ jobs:
           cd android
           sed -i "/apply from: ['\"]variables\.gradle['\"]/d" app/build.gradle
           sed -i '/task clean(/,/^}/d' app/build.gradle
+          sed -i -E 's/(minSdk(Version)?[[:space:]]*=*[[:space:]]*)23/\124/g' variables.gradle app/build.gradle 2>/dev/null || true
           ./gradlew assembleDebug
 
       - name: Upload APK artifact
