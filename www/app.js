@@ -48,17 +48,21 @@ let photoCamStream = null;
 let photoCamFacing = "user";
 
 function setStatus(msg) {
-  document.getElementById("statusText").textContent = msg;
+  const el = document.getElementById("statusText");
+  if (el) el.textContent = msg;
   console.log("[VongCall]", msg);
 }
 
 function updateClock() {
   const now = new Date();
-  document.getElementById("liveClock").textContent = now.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  });
+  const el = document.getElementById("liveClock");
+  if (el) {
+    el.textContent = now.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    });
+  }
 }
 setInterval(updateClock, 1000);
 updateClock();
@@ -95,24 +99,60 @@ function enableScreenCaptureProtection() {
 }
 enableScreenCaptureProtection();
 
+function applyChatFullscreenState(isFullscreenChat) {
+  const shell = document.getElementById("appShell");
+  const chromeTop = document.getElementById("chromeTop");
+  const chromeBottom = document.getElementById("chromeBottom");
+  const callSection = document.getElementById("callSection");
+  const chatMenuSection = document.getElementById("chatMenuSection");
+  const chatRoomSection = document.getElementById("chatRoomSection");
+
+  if (shell) shell.classList.toggle("chat-fullscreen-mode", Boolean(isFullscreenChat));
+  if (chromeTop) chromeTop.style.display = isFullscreenChat ? "none" : "flex";
+  if (chromeBottom) chromeBottom.style.display = isFullscreenChat ? "none" : "flex";
+  if (callSection) callSection.style.display = "none";
+  if (chatMenuSection) chatMenuSection.style.display = isFullscreenChat ? "none" : "flex";
+  if (chatRoomSection) chatRoomSection.style.display = isFullscreenChat ? "flex" : "none";
+}
+
 function switchMainTab(tab) {
   const isCall = tab === "call";
   document.getElementById("tabCall").classList.toggle("active", isCall);
   document.getElementById("tabChat").classList.toggle("active", !isCall);
-  document.getElementById("callSection").style.display = isCall ? "block" : "none";
-  document.getElementById("chatMenuSection").style.display = isCall ? "none" : "flex";
-  document.getElementById("chatRoomSection").style.display = "flex";
-  if (!isCall) {
-    markMessagesAsRead();
+
+  const shell = document.getElementById("appShell");
+  const chromeTop = document.getElementById("chromeTop");
+  const chromeBottom = document.getElementById("chromeBottom");
+  const callSection = document.getElementById("callSection");
+  const chatMenuSection = document.getElementById("chatMenuSection");
+  const chatRoomSection = document.getElementById("chatRoomSection");
+
+  if (shell) shell.classList.remove("chat-fullscreen-mode");
+  if (chromeTop) chromeTop.style.display = "flex";
+  if (chromeBottom) chromeBottom.style.display = "flex";
+
+  if (isCall) {
+    callSection.style.display = "block";
+    chatMenuSection.style.display = "none";
+    chatRoomSection.style.display = "none";
+  } else {
+    callSection.style.display = "none";
+    chatMenuSection.style.display = "flex";
+    chatRoomSection.style.display = "none";
+    listenUsersList();
   }
 }
 
 function openChatMenuDuringCall() {
   switchMainTab("chat");
-  setStatus("ເປີດເມນູຫ້ອງແຊັດແລ້ວ (ສາຍໂທຍັງດຳເນີນຢູ່)");
+  setStatus("ເປີດເມນູແຊັດແລ້ວ — ເລືອກຄົນເພື່ອເຂົ້າຫ້ອງແຊັດເຕັມຈໍ");
 }
 
-// ສະຫຼັບໜ້າຫຼັກເຕັມຈໍ <-> ຮູບ 4 ແຈນ້ອຍເບື້ອງຂວາ
+function exitFullscreenChatToMenu() {
+  applyChatFullscreenState(false);
+  listenUsersList();
+}
+
 function swapMainAndPip(ev) {
   if (ev && typeof ev.stopPropagation === "function") {
     ev.stopPropagation();
@@ -254,7 +294,9 @@ function setCallState(inCall) {
 
 function updateTokenDisplay(token) {
   const el = document.getElementById("tokenInfo");
-  el.textContent = token ? `FCM Token: ${token.slice(0, 28)}...` : "FCM Token: ຍັງບໍ່ມີ token";
+  if (el) {
+    el.textContent = token ? `FCM Token: ${token.slice(0, 28)}...` : "FCM Token: ຍັງບໍ່ມີ token";
+  }
 }
 
 function getMyIdValue() {
@@ -288,6 +330,7 @@ function listenUsersList() {
     const myId = getMyIdValue();
     const currentTarget = activePeerId || getTargetIdValue();
     const listEl = document.getElementById("contactList");
+    if (!listEl) return;
     const items = [];
 
     snap.forEach((doc) => {
@@ -321,7 +364,7 @@ function listenUsersList() {
             ${item.isOnline ? "● ອອນລາຍຢູ່" : "○ " + formatOfflineDuration(item.lastSeen)}
           </div>
         </div>
-        <span class="badge">${item.uid === currentTarget ? "ເລືອກແລ້ວ" : "ແຊັດ"}</span>
+        <span class="badge">${item.uid === currentTarget ? "ເລືອກແລ້ວ" : "ເຂົ້າແຊັດ"}</span>
       `;
       listEl.appendChild(div);
     });
@@ -331,8 +374,10 @@ function listenUsersList() {
 function selectPersonToChat(peerId) {
   activePeerId = peerId;
   document.getElementById("targetId").value = peerId;
-  onIdentityChange();
-  setStatus(`ເລືອກແຊັດກັບ ID ${peerId} ແລ້ວ`);
+  listenPeerPresence(activePeerId);
+  syncChatChannel();
+  applyChatFullscreenState(true);
+  markMessagesAsRead();
 }
 
 function listenPeerPresence(peerId) {
@@ -437,7 +482,7 @@ function syncChatChannel() {
   typingEl.textContent = "";
 
   if (!activeChatKey) {
-    listEl.innerHTML = `<div class="chat-empty">ເລືອກຄົນໃນເມນູແຊັດ ຫຼື ປ້ອນ ID ປາຍທາງເພື່ອເລີ່ມແຊັດ</div>`;
+    listEl.innerHTML = `<div class="chat-empty">ເລືອກຄົນໃນເມນູແຊັດເພື່ອເລີ່ມແຊັດ</div>`;
     return;
   }
 
@@ -1119,7 +1164,7 @@ async function hangUpCall() {
     }).catch(() => {});
   }
   cleanupPeerOnly();
-  setStatus("ວາງສາຍແລ້ວ — ຍັງສາມາດສົ່ງແຊັດຕໍ່ໄດ້");
+  setStatus("ວາງສາຍແລ້ວ");
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -1134,6 +1179,7 @@ window.addEventListener("DOMContentLoaded", () => {
     listenForIncomingCalls(savedId);
   }
 
+  switchMainTab("call");
   listenUsersList();
   syncChatChannel();
 
