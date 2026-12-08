@@ -1889,27 +1889,7 @@ async function ensureLocalMedia() {
     lv.play().catch(() => {});
   }
   return localStream;
-}
-const supportsScreenShare = Boolean(
-    navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function"
-  );
-  const shareBtn = document.getElementById("shareScreenBtn");
-  if (shareBtn) {
-    shareBtn.style.display = supportsScreenShare ? "inline-block" : "none";
-    shareBtn.textContent = isSharingScreen ? "⏹ ຢຸດແຊຣ໌" : "🖥 ແຊຣ໌ຈໍ";
-    shareBtn.classList.toggle("active-state", isSharingScreen);
-  }
 
-function createPeerConnection(roomId, isCaller) {
-  if (peerConnection) {
-    peerConnection.close();
-  }
-  const pc = new RTCPeerConnection(rtcConfig);
-
-  if (localStream) {
-    localStream.getTracks().forEach((track) => {
-      pc.addTrack(track, localStream);
-    });
   }
 
   pc.ontrack = (event) => {
@@ -2233,3 +2213,24 @@ function closeInfoModal() {
   const modalEl = document.getElementById("infoModal");
   if (modalEl) modalEl.style.display = "none";
 }
+}
+const supportsScreenShare = Boolean(
+    navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function"
+  );
+  const shareBtn = document.getElementById("shareScreenBtn");
+  if (shareBtn) {
+    shareBtn.style.display = supportsScreenShare ? "inline-block" : "none";
+    shareBtn.textContent = isSharingScreen ? "⏹ ຢຸດແຊຣ໌" : "🖥 ແຊຣ໌ຈໍ";
+    shareBtn.classList.toggle("active-state", isSharingScreen);
+  }
+
+function createPeerConnection(roomId, isCaller) {
+  if (peerConnection) {
+    peerConnection.close();
+  }
+  const pc = new RTCPeerConnection(rtcConfig);
+
+  if (localStream) {
+    localStream.getTracks().forEach((track) => {
+      pc.addTrack(track, localStream);
+    });
