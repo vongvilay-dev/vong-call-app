@@ -24,10 +24,15 @@ let currentFcmToken = localStorage.getItem("vong_call_fcm_token") || "";
 let localStream = null;
 let peerConnection = null;
 let currentRoomId = null;
+let isCallerRole = false;
 let activePeerId = "";
 let callDocUnsub = null;
 let remoteCandidatesUnsub = null;
 let incomingCallsUnsub = null;
+
+let isHandRaised = false;
+let isMicMuted = false;
+let isCameraOff = false;
 
 let activeChatKey = null;
 let chatMessagesUnsub = null;
@@ -101,6 +106,88 @@ function switchMainTab(tab) {
   }
 }
 
+function openChatMenuDuringCall() {
+  switchMainTab("chat");
+  setStatus("ເປີດເມນູຫ້ອງແຊັດແລ້ວ (ສາຍໂທຍັງດຳເນີນຢູ່)");
+}
+
+function refreshInCallControlsUI(showBar) {
+  const bar = document.getElementById("inCallControls");
+  bar.style.display = showBar ? "grid" : "none";
+
+  const handBtn = document.getElementById("raiseHandBtn");
+  handBtn.textContent = isHandRaised ? "✋ ລົງມື" : "✋ ຍົກມື";
+  handBtn.classList.toggle("active-state", isHandRaised);
+  document.getElementById("localHandBadge").style.display = isHandRaised ? "inline-block" : "none";
+
+  const micBtn = document.getElementById("muteMicBtn");
+  micBtn.textContent = isMicMuted ? "🔇 ເປີດສຽງ" : "🎤 ປິດສຽງ";
+  micBtn.classList.toggle("active-state", isMicMuted);
+
+  const camBtn = document.getElementById("toggleCamBtn");
+  camBtn.textContent = isCameraOff ? "🚫 ເປີດກ້ອງ" : "📷 ປິດກ້ອງ";
+  camBtn.classList.toggle("active-state", isCameraOff);
+}
+
+function updateRemoteHandUI(raised, peerId) {
+  const badge = document.getElementById("remoteHandBadge");
+  const banner = document.getElementById("peerHandBanner");
+  badge.style.display = raised ? "inline-block" : "none";
+  if (raised) {
+    banner.style.display = "block";
+    banner.textContent = `✋ ID ${peerId || activePeerId || "ປາຍທາງ"} ກຳລັງຍົກມື`;
+  } else {
+    banner.style.display = "none";
+    banner.textContent = "";
+  }
+}
+
+async function toggleRaiseHand() {
+  isHandRaised = !isHandRaised;
+  refreshInCallControlsUI(true);
+
+  if (currentRoomId) {
+    const field = isCallerRole ? "callerHandRaised" : "calleeHandRaised";
+    await db.collection("calls").doc(currentRoomId).update({
+      [field]: isHandRaised,
+      handUpdatedAt: Date.now()
+    }).catch(() => {});
+  }
+
+  await writeMessage({
+    kind: "text",
+    text: isHandRaised ? "✋ ຍົກມືໃນສາຍ" : "👇 ລົງມືແລ້ວ"
+  }).catch(() => {});
+
+  setStatus(isHandRaised ? "ຍົກມືແລ້ວ" : "ລົງມືແລ້ວ");
+}
+
+function toggleMicMute() {
+  if (!localStream) {
+    setStatus("ຍັງບໍ່ມີສາຍໄມໂຄຣໂຟນ");
+    return;
+  }
+  isMicMuted = !isMicMuted;
+  localStream.getAudioTracks().forEach((track) => {
+    track.enabled = !isMicMuted;
+  });
+  refreshInCallControlsUI(true);
+  setStatus(isMicMuted ? "ປິດສຽງໄມແລ້ວ" : "ເປີດສຽງໄມແລ້ວ");
+}
+
+function toggleCameraVideo() {
+  if (!localStream) {
+    setStatus("ຍັງບໍ່ມີສາຍກ້ອງ");
+    return;
+  }
+  isCameraOff = !isCameraOff;
+  localStream.getVideoTracks().forEach((track) => {
+    track.enabled = !isCameraOff;
+  });
+  refreshInCallControlsUI(true);
+  setStatus(isCameraOff ? "ປິດກ້ອງແລ້ວ" : "ເປີດກ້ອງແລ້ວ");
+}
+
 function setCallState(inCall) {
   const badge = document.getElementById("callStateBadge");
   if (inCall) {
@@ -113,7 +200,12 @@ function setCallState(inCall) {
     badge.style.background = "rgba(59, 130, 246, 0.18)";
     badge.style.color = "#93c5fd";
     badge.style.borderColor = "rgba(59, 130, 246, 0.35)";
+    isHandRaised = false;
+    isMicMuted = false;
+    isCameraOff = false;
+    updateRemoteHandUI(false);
   }
+  refreshInCallControlsUI(Boolean(inCall));
 }
 
 function updateTokenDisplay(token) {
@@ -497,7 +589,6 @@ async function uploadBlobOrFile(blobOrFile, folder, fileName) {
   });
 }
 
-// ກ້ອງຖ່າຍຮູບໃນເມນູຮູບພາບ
 async function startPhotoCameraStream() {
   stopPhotoCameraStream();
   const videoEl = document.getElementById("photoCamVideo");
@@ -734,7 +825,11 @@ function listenForIncomingCalls(myId) {
 }
 
 async function ensureLocalMedia() {
-  if (localStream) return localStream;
+  if (localStream) {
+    localStream.getAudioTracks().forEach((t) => { t.enabled = !isMicMuted; });
+    localStream.getVideoTracks().forEach((t) => { t.enabled = !isCameraOff; });
+    return localStream;
+  }
   localStream = await navigator.mediaDevices.getUserMedia({
     video: true,
     audio: true
@@ -784,6 +879,30 @@ function createPeerConnection(roomId, isCaller) {
   return pc;
 }
 
+function attachCallRoomListener(callRef, pc, targetLabel) {
+  if (callDocUnsub) { callDocUnsub(); callDocUnsub = null; }
+  callDocUnsub = callRef.onSnapshot(async (snap) => {
+    if (!snap.exists) return;
+    const data = snap.data();
+
+    const peerHand = isCallerRole ? Boolean(data.calleeHandRaised) : Boolean(data.callerHandRaised);
+    updateRemoteHandUI(peerHand, targetLabel);
+
+    if (isCallerRole && data.answer && !pc.currentRemoteDescription) {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+      setCallState(true);
+      setStatus(`ເຊື່ອມຕໍ່ສາຍກັບ ID ${targetLabel} ແລ້ວ`);
+    }
+    if (data.status === "rejected") {
+      setStatus(`ID ${targetLabel} ປະຕິເສດສາຍ`);
+      cleanupPeerOnly();
+    } else if (data.status === "ended") {
+      setStatus("ສາຍຖືກວາງແລ້ວ");
+      cleanupPeerOnly();
+    }
+  });
+}
+
 async function startDirectCall() {
   try {
     const callerId = getMyIdValue();
@@ -799,6 +918,7 @@ async function startDirectCall() {
     }
 
     activePeerId = targetId;
+    isCallerRole = true;
     localStorage.setItem("vong_call_my_id", callerId);
     await saveUserToFirestore(callerId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
 
@@ -827,26 +947,13 @@ async function startDirectCall() {
       callerName: callerId,
       targetId,
       status: "ringing",
+      callerHandRaised: false,
+      calleeHandRaised: false,
       offer: { type: offer.type, sdp: offer.sdp },
       createdAt: Date.now()
     });
 
-    callDocUnsub = callRef.onSnapshot(async (snap) => {
-      if (!snap.exists) return;
-      const data = snap.data();
-      if (data.answer && !pc.currentRemoteDescription) {
-        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-        setCallState(true);
-        setStatus(`ເຊື່ອມຕໍ່ສາຍກັບ ID ${targetId} ແລ້ວ`);
-      }
-      if (data.status === "rejected") {
-        setStatus(`ID ${targetId} ປະຕິເສດສາຍ`);
-        cleanupPeerOnly();
-      } else if (data.status === "ended") {
-        setStatus("ສາຍຖືກວາງແລ້ວ");
-        cleanupPeerOnly();
-      }
-    });
+    attachCallRoomListener(callRef, pc, targetId);
 
     remoteCandidatesUnsub = callRef.collection("calleeCandidates").onSnapshot((snap) => {
       snap.docChanges().forEach(async (change) => {
@@ -883,6 +990,7 @@ async function joinCallByRoomId(roomId) {
   try {
     if (!roomId) return;
     currentRoomId = roomId;
+    isCallerRole = false;
     setCallState(true);
 
     setStatus(`ກຳລັງເຂົ້າສາຍຫ້ອງ ${roomId}...`);
@@ -926,14 +1034,7 @@ async function joinCallByRoomId(roomId) {
       });
     });
 
-    callDocUnsub = callRef.onSnapshot((docSnap) => {
-      if (!docSnap.exists) return;
-      const st = docSnap.data().status;
-      if (st === "ended") {
-        setStatus("ຝ່າຍກົງຂ້າມວາງສາຍແລ້ວ");
-        cleanupPeerOnly();
-      }
-    });
+    attachCallRoomListener(callRef, pc, callData.callerId || activePeerId);
 
     setStatus("ຮັບສາຍສຳເລັດ — ກຳລັງເຊື່ອມຕໍ່ສຽງ/ພາບ");
   } catch (err) {
@@ -961,6 +1062,7 @@ function cleanupPeerOnly() {
   const remoteVideo = document.getElementById("remoteVideo");
   if (remoteVideo) remoteVideo.srcObject = null;
   currentRoomId = null;
+  isCallerRole = false;
   setCallState(false);
   syncChatChannel();
 }
