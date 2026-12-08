@@ -33,6 +33,7 @@ let incomingCallsUnsub = null;
 let isHandRaised = false;
 let isMicMuted = false;
 let isCameraOff = false;
+let isLocalMainView = false;
 
 let activeChatKey = null;
 let chatMessagesUnsub = null;
@@ -111,9 +112,46 @@ function openChatMenuDuringCall() {
   setStatus("ເປີດເມນູຫ້ອງແຊັດແລ້ວ (ສາຍໂທຍັງດຳເນີນຢູ່)");
 }
 
+// ສະຫຼັບໜ້າຫຼັກເຕັມຈໍ <-> ຮູບ 4 ແຈນ້ອຍເບື້ອງຂວາ
+function swapMainAndPip() {
+  event?.stopPropagation?.();
+  isLocalMainView = !isLocalMainView;
+  renderVideoStageLayout();
+}
+
+function renderVideoStageLayout() {
+  const mainBox = document.getElementById("mainVideoBox");
+  const pipBox = document.getElementById("pipVideoBox");
+  const remoteVideo = document.getElementById("remoteVideo");
+  const localVideo = document.getElementById("localVideo");
+  const mainLabel = document.getElementById("mainVideoLabel");
+  const pipLabel = document.getElementById("pipVideoLabel");
+  const remoteHand = document.getElementById("remoteHandBadge");
+  const localHand = document.getElementById("localHandBadge");
+
+  if (isLocalMainView) {
+    mainBox.insertBefore(localVideo, mainLabel);
+    mainBox.insertBefore(localHand, mainLabel);
+    pipBox.insertBefore(remoteVideo, pipLabel);
+    pipBox.insertBefore(remoteHand, pipLabel);
+    mainLabel.textContent = "ກ້ອງເຮົາ (ເຕັມຈໍ)";
+    pipLabel.textContent = "ປາຍທາງ";
+  } else {
+    mainBox.insertBefore(remoteVideo, mainLabel);
+    mainBox.insertBefore(remoteHand, mainLabel);
+    pipBox.insertBefore(localVideo, pipLabel);
+    pipBox.insertBefore(localHand, pipLabel);
+    mainLabel.textContent = "ປາຍທາງ (ເຕັມຈໍ)";
+    pipLabel.textContent = "ກ້ອງເຮົາ";
+  }
+}
+
 function refreshInCallControlsUI(showBar) {
-  const bar = document.getElementById("inCallControls");
-  bar.style.display = showBar ? "grid" : "none";
+  const overlay = document.getElementById("inCallControls");
+  const preActions = document.getElementById("preCallActions");
+
+  overlay.style.display = showBar ? "grid" : "none";
+  preActions.style.display = showBar ? "none" : "flex";
 
   const handBtn = document.getElementById("raiseHandBtn");
   handBtn.textContent = isHandRaised ? "✋ ລົງມື" : "✋ ຍົກມື";
@@ -135,7 +173,7 @@ function updateRemoteHandUI(raised, peerId) {
   badge.style.display = raised ? "inline-block" : "none";
   if (raised) {
     banner.style.display = "block";
-    banner.textContent = `✋ ID ${peerId || activePeerId || "ປາຍທາງ"} ກຳລັງຍົກມື`;
+    banner.textContent = `✋ ID ${peerId || activePeerId || "ປາຍທາງ"} ຍົກມື`;
   } else {
     banner.style.display = "none";
     banner.textContent = "";
@@ -203,6 +241,8 @@ function setCallState(inCall) {
     isHandRaised = false;
     isMicMuted = false;
     isCameraOff = false;
+    isLocalMainView = false;
+    renderVideoStageLayout();
     updateRemoteHandUI(false);
   }
   refreshInCallControlsUI(Boolean(inCall));
