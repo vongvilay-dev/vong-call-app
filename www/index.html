@@ -114,17 +114,16 @@
 
   <script>
     // 1) ຕັ້ງຄ່າ Firebase Config ຂອງທ່ານ
-    const firebaseConfig = {
-      apiKey: "YOUR_API_KEY",
-      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-      projectId: "YOUR_PROJECT_ID",
-      storageBucket: "YOUR_PROJECT_ID.appspot.com",
-      messagingSenderId: "YOUR_SENDER_ID",
-      appId: "YOUR_APP_ID"
-    };
+   const firebaseConfig = {
+  apiKey: "AIzaSyDi-GBx7mC5w6tp5VMB8Z-MuiPJQ9LHNLY",
+  authDomain: "vong-call-app.firebaseapp.com",
+  projectId: "vong-call-app",
+  storageBucket: "vong-call-app.firebasestorage.app",
+  messagingSenderId: "337156556228",
+  appId: "1:337156556228:android:282655e6ae2aed81b31091"
+};
 
-    // 2) URL ຂອງ Node.js Server ທີ່ສົ່ງ FCM
-    const NODE_FCM_URL = "https://YOUR_NODE_SERVER_URL/api/send-call-push";
+const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
 
     // 3) ຕັ້ງຄ່າ STUN/TURN Servers ສຳລັບ WebRTC
     const rtcConfig = {
