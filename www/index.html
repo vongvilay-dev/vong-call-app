@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Vong Call · ໂທ + ເມນູແຊັດຄົບວົງຈອນ</title>
-  <link rel="stylesheet" href="style.css?v=20261209c" />
+  <link rel="stylesheet" href="style.css?v=20261209d" />
 
   <!-- Firebase Compat SDK (v10) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -39,7 +39,7 @@
 
     <!-- ສ່ວນໂທ + ວິດີໂອ -->
     <div id="callSection">
-      <div id="preCallActions" class="row action-row" style="margin-bottom: 6px;">
+      <div id="preCallActions" class="row action-row">
         <button class="btn-call" type="button" onclick="startDirectCall()">ໂທອອກ</button>
         <button class="btn-join" type="button" onclick="manualJoinCurrentInput()">ເຂົ້າສາຍ</button>
         <button class="btn-hangup" type="button" onclick="hangUpCall()">ວາງສາຍ</button>
@@ -71,18 +71,18 @@
       </div>
     </div>
 
-    <!-- ເມນູແຊັດ: ສະແດງຕອນກົດເຂົ້າເມນູແຊັດ -->
+    <!-- ເມນູແຊັດ -->
     <div id="chatMenuSection" class="chat-menu-box" style="display: none;">
       <div class="section-title">
         <span>ເລືອກຄົນຢາກແຊັດນຳ</span>
-        <span style="font-size: 0.7rem; color: var(--muted);">ກົດເລືອກ ID ເພື່ອເປີດຫ້ອງແຊັດ</span>
+        <span class="hint-text">ກົດເລືອກ ID ເພື່ອເປີດຫ້ອງແຊັດ</span>
       </div>
       <div id="contactList" class="contact-list">
         <div class="chat-empty">ກຳລັງໂຫຼດລາຍຊື່ຜູ້ໃຊ້...</div>
       </div>
     </div>
 
-    <!-- ຫ້ອງແຊັດເຕັມຈໍ: ສະແດງສະເພາະຕອນກົດເລືອກຄົນແຊັດແລ້ວ -->
+    <!-- ຫ້ອງແຊັດເຕັມຈໍ -->
     <div id="chatRoomSection" class="chat-room fullscreen-chat" style="display: none;">
       <div class="chat-room-header">
         <div class="chat-header-left">
@@ -156,6 +156,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261209c"></script>
+  <script src="app.js?v=20261209d"></script>
 </body>
 </html>
