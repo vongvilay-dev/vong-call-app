@@ -19,6 +19,8 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const app = express();
+const path = require("path");
+app.use(express.static(path.join(__dirname, "www")));
 
 app.use(cors());
 app.use(express.json());
