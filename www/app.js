@@ -1872,16 +1872,33 @@ async function ensureLocalMedia() {
   if (localStream) {
     localStream.getAudioTracks().forEach((t) => { t.enabled = !isMicMuted; });
     localStream.getVideoTracks().forEach((t) => { t.enabled = !isCameraOff; });
-    document.getElementById("localVideo").srcObject = localStream;
+    const lv = document.getElementById("localVideo");
+    if (lv) {
+      lv.srcObject = localStream;
+      lv.play().catch(() => {});
+    }
     return localStream;
   }
   localStream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: { ideal: localFacingMode } },
     audio: true
   });
-  document.getElementById("localVideo").srcObject = localStream;
+  const lv = document.getElementById("localVideo");
+  if (lv) {
+    lv.srcObject = localStream;
+    lv.play().catch(() => {});
+  }
   return localStream;
 }
+const supportsScreenShare = Boolean(
+    navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function"
+  );
+  const shareBtn = document.getElementById("shareScreenBtn");
+  if (shareBtn) {
+    shareBtn.style.display = supportsScreenShare ? "inline-block" : "none";
+    shareBtn.textContent = isSharingScreen ? "⏹ ຢຸດແຊຣ໌" : "🖥 ແຊຣ໌ຈໍ";
+    shareBtn.classList.toggle("active-state", isSharingScreen);
+  }
 
 function createPeerConnection(roomId, isCaller) {
   if (peerConnection) {
@@ -2161,4 +2178,5 @@ window.addEventListener("DOMContentLoaded", () => {
       joinCallByRoomId(incomingRoom);
     }, 600);
   }
+  
 });
