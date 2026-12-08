@@ -1,67 +1,62 @@
-apply plugin: 'com.android.application'
-apply plugin: 'org.jetbrains.kotlin.android'
+- name: Prepare Android project and preserve custom files
+        run: |
+          pwd
+          ls -la
+          rm -rf /tmp/android_backup
+          mkdir -p /tmp/android_backup/java
 
-android {
-    namespace "com.vongvilay.callapp"
-    compileSdk 34
+          if [ -f "android/app/build.gradle" ]; then
+            cp android/app/build.gradle /tmp/android_backup/build.gradle
+          fi
 
-    defaultConfig {
-        applicationId "com.vongvilay.callapp"
-        minSdk 23
-        targetSdk 34
-        versionCode 1
-        versionName "1.0"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-    }
+          if [ -f "android/app/google-services.json" ]; then
+            cp android/app/google-services.json /tmp/android_backup/google-services.json
+          fi
 
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
+          if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
+            cp android/app/src/main/AndroidManifest.xml /tmp/android_backup/AndroidManifest.xml
+          fi
 
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
+          if [ -d "android/app/src/main/java" ]; then
+            find android/app/src/main/java -type f -name "*.kt" -exec cp --parents {} /tmp/android_backup/java/ \;
+          fi
 
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-}
+          if [ ! -f "android/gradlew" ]; then
+            rm -rf android
+            npx cap add android
+          fi
 
-repositories {
-    flatDir {
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
-}
+          mkdir -p android/app/src/main
 
-dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
+          if [ -f "/tmp/android_backup/build.gradle" ]; then
+            cp /tmp/android_backup/build.gradle android/app/build.gradle
+          fi
 
-    // AndroidX & Kotlin
-    implementation "androidx.appcompat:appcompat:1.7.0"
-    implementation "androidx.coordinatorlayout:coordinatorlayout:1.2.0"
-    implementation "androidx.core:core-ktx:1.13.1"
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"
+          if [ -f "/tmp/android_backup/google-services.json" ]; then
+            cp /tmp/android_backup/google-services.json android/app/google-services.json
+          fi
 
-    // Capacitor Android
-    implementation project(':capacitor-android')
-    implementation project(':capacitor-cordova-android-plugins')
+          if [ -f "/tmp/android_backup/AndroidManifest.xml" ]; then
+            cp /tmp/android_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
 
-    // Firebase BoM & Cloud Messaging (FCM)
-    implementation platform("com.google.firebase:firebase-bom:33.1.2")
-    implementation "com.google.firebase:firebase-messaging-ktx"
-}
+          if [ -d "/tmp/android_backup/java/android/app/src/main/java" ]; then
+            cp -r /tmp/android_backup/java/android/app/src/main/java/* android/app/src/main/java/
+          fi
 
-apply from: 'capacitor.build.gradle'
+          if [ -f "android/app/build.gradle" ]; then
+            if ! grep -qE "compileSdkVersion|compileSdk\b" android/app/build.gradle; then
+              python3 -c '
+p = "android/app/build.gradle"
+txt = open(p, encoding="utf-8").read()
+txt = txt.replace("android {", "android {\n    compileSdk 34", 1)
+open(p, "w", encoding="utf-8").write(txt)
+'
+            fi
+            echo "=== android/app/build.gradle ==="
+            head -n 20 android/app/build.gradle
+          else
+            echo "ERROR: android/app/build.gradle not found!"
+          fi
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch (Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied.")
-}
+          npx cap sync android
