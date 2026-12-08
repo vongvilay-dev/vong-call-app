@@ -35,7 +35,13 @@ class MainActivity : BridgeActivity() {
         }
     }
 
-   onNewIntent
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent != null) {
+            setIntent(intent)
+            handleIncomingCallIntent(intent)
+        }
+    }
 
     private fun requestRuntimePermissionsIfNeeded() {
         val neededPermissions = mutableListOf<String>()
