@@ -4,101 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Vong Call · ໂທ + ເມນູແຊັດຄົບວົງຈອນ</title>
-  <link rel="stylesheet" href="style.css?v=20261209b" />
-  <style>
-    :root {
-      --bg: #0b1120;
-      --card: #111827;
-      --card-2: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --blue: #2563eb;
-      --green: #16a34a;
-      --slate: #475569;
-      --red: #dc2626;
-      --bubble-me: #2563eb;
-      --bubble-other: #334155;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Noto Sans Lao", sans-serif; }
-    html, body { margin: 0; padding: 0; min-height: 100dvh; background: var(--bg); color: var(--text); }
-    body { display: flex; justify-content: center; align-items: flex-start; padding: 8px; }
-    .app-shell { width: 100%; max-width: 560px; background: var(--card); border: 1px solid rgba(148,163,184,0.2); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 7px; }
-    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-    h2 { margin: 0; font-size: 0.98rem; color: #f8fafc; }
-    .top-right { display: flex; align-items: center; gap: 5px; }
-    .clock-pill { font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: var(--card-2); color: #e2e8f0; border: 1px solid var(--border); }
-    .badge { font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; background: rgba(59,130,246,0.2); color: #93c5fd; border: 1px solid rgba(59,130,246,0.4); }
-
-    /* ຫຼຸດຂະໜາດເມນູຫຼັກ ຊ່ອງ ID ປຸ່ມບັນທຶກ ແລະ ປຸ່ມໂທລົງ ~50% */
-    .nav-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--card-2); padding: 3px; border-radius: 8px; }
-    .tab-btn { padding: 5px 6px; border: none; border-radius: 6px; background: transparent; color: var(--muted); font-weight: 600; font-size: 0.72rem; line-height: 1.1; cursor: pointer; }
-    .tab-btn.active { background: var(--blue); color: #fff; }
-    .row { display: flex; gap: 5px; width: 100%; align-items: center; }
-    input.compact-input { flex: 1; min-width: 0; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 0.74rem; line-height: 1.15; }
-    input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 0.84rem; }
-    button { padding: 7px 9px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; color: #fff; font-size: 0.75rem; line-height: 1.1; white-space: nowrap; }
-    .btn-save { background: var(--blue); padding: 5px 8px; font-size: 0.7rem; border-radius: 7px; }
-    .btn-call { background: var(--green); flex: 1; padding: 5px 7px; font-size: 0.7rem; border-radius: 7px; }
-    .btn-join { background: var(--slate); padding: 5px 7px; font-size: 0.7rem; border-radius: 7px; }
-    .btn-hangup { background: var(--red); padding: 5px 7px; font-size: 0.7rem; border-radius: 7px; }
-    .btn-send { background: var(--blue); }
-    .btn-like { background: #e11d48; }
-    .btn-voice { background: #7c3aed; }
-    .btn-voice.recording { background: #dc2626; }
-    .btn-loc { background: #0d9488; }
-    .btn-cam { background: #0284c7; }
-    .btn-tool { background: #334155; }
-
-    .call-stage { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #020617; border: 1px solid rgba(148,163,184,0.22); }
-    .main-video-box { position: relative; width: 100%; height: clamp(240px, 46dvh, 380px); background: #020617; cursor: pointer; }
-    .main-video-box video { width: 100%; height: 100%; display: block; object-fit: cover; }
-    .pip-video-box { position: absolute; right: 8px; top: 8px; width: clamp(86px, 24vw, 122px); aspect-ratio: 3 / 4; border-radius: 9px; overflow: hidden; background: #0f172a; border: 2px solid rgba(255,255,255,0.85); box-shadow: 0 6px 16px rgba(0,0,0,0.65); z-index: 4; cursor: pointer; }
-    .pip-video-box video { width: 100%; height: 100%; display: block; object-fit: cover; }
-    .video-label { position: absolute; left: 8px; bottom: 8px; font-size: 0.68rem; padding: 2px 7px; border-radius: 6px; background: rgba(15,23,42,0.85); color: #e2e8f0; z-index: 3; }
-    .pip-label { position: absolute; left: 5px; bottom: 5px; font-size: 0.62rem; padding: 2px 5px; border-radius: 5px; background: rgba(15,23,42,0.88); color: #fff; z-index: 5; }
-    .hand-banner { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 140px); padding: 5px 8px; border-radius: 8px; background: rgba(245,158,11,0.95); color: #0f172a; font-size: 0.7rem; font-weight: 700; z-index: 5; }
-    .hand-tag { position: absolute; left: 6px; top: 6px; font-size: 0.64rem; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(245,158,11,0.95); color: #0f172a; z-index: 6; }
-    .in-call-overlay { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 6px; background: rgba(15,23,42,0.96); border-top: 1px solid rgba(148,163,184,0.2); }
-    .btn-ctrl { background: #334155; padding: 6px 5px; font-size: 0.7rem; border-radius: 7px; }
-    .btn-ctrl.active-state { background: #d97706; }
-    .btn-ctrl-chat { background: #2563eb; }
-    .btn-ctrl-swap { background: #0284c7; }
-    .btn-ctrl-end { background: #dc2626; }
-
-    .chat-menu-box, .chat-room { background: var(--card-2); border: 1px solid rgba(148,163,184,0.16); border-radius: 12px; padding: 9px; display: flex; flex-direction: column; gap: 7px; }
-    .section-title { font-size: 0.8rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
-    .contact-list { display: flex; flex-direction: column; gap: 5px; max-height: 150px; overflow-y: auto; }
-    .contact-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 9px; border-radius: 9px; background: var(--card); border: 1px solid var(--border); cursor: pointer; }
-    .contact-item.active { border-color: var(--blue); }
-    .online-dot { color: #4ade80; font-size: 0.7rem; }
-    .offline-dot { color: var(--muted); font-size: 0.7rem; }
-    .chat-room-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 5px; border-bottom: 1px solid rgba(148,163,184,0.14); }
-    .peer-title { font-size: 0.84rem; font-weight: 700; }
-    .typing-indicator { font-size: 0.7rem; color: #93c5fd; }
-    .chat-messages { height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 3px; }
-    .chat-empty { margin: auto; text-align: center; font-size: 0.76rem; color: var(--muted); padding: 10px; }
-    .msg { max-width: 84%; padding: 7px 10px; border-radius: 11px; font-size: 0.82rem; word-wrap: break-word; }
-    .msg.me { align-self: flex-end; background: var(--bubble-me); color: #fff; }
-    .msg.other { align-self: flex-start; background: var(--bubble-other); color: #f8fafc; }
-    .msg-meta { font-size: 0.64rem; opacity: 0.8; margin-bottom: 2px; }
-    .msg-read-status { font-size: 0.64rem; margin-top: 3px; text-align: right; }
-    .msg-read-status.seen { color: #bfdbfe; font-weight: 600; }
-    .msg-like { font-size: 1.5rem; }
-    .msg-sticker { font-size: 1.8rem; }
-    .msg img, .msg video { max-width: 100%; border-radius: 8px; margin-top: 4px; }
-    .msg audio { width: 100%; max-width: 220px; height: 32px; margin-top: 4px; }
-    .sticker-bar { display: flex; gap: 5px; overflow-x: auto; }
-    .sticker-btn { background: var(--card); border: 1px solid var(--border); padding: 4px 7px; border-radius: 7px; font-size: 0.95rem; }
-    .media-toolbar { display: flex; gap: 5px; flex-wrap: wrap; }
-    .media-toolbar button { padding: 6px 8px; font-size: 0.7rem; border-radius: 7px; }
-    .status { padding: 7px 10px; border-radius: 9px; background: var(--card-2); border: 1px solid rgba(148,163,184,0.14); font-size: 0.76rem; color: #cbd5e1; }
-    .token-box { font-size: 0.68rem; color: var(--muted); word-break: break-all; }
-    .camera-modal { position: fixed; inset: 0; background: rgba(2,6,23,0.86); z-index: 999; display: flex; align-items: center; justify-content: center; padding: 12px; }
-    .camera-card { width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .camera-card video { width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; background: #000; object-fit: cover; }
-    body.privacy-blur .app-shell { filter: blur(18px) brightness(0.45); }
-  </style>
+  <link rel="stylesheet" href="style.css?v=20261209c" />
 
   <!-- Firebase Compat SDK (v10) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -106,29 +12,32 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 </head>
 <body oncontextmenu="return false;">
-  <div class="app-shell">
-    <div class="top-bar">
-      <h2>Vong Call</h2>
-      <div class="top-right">
-        <span id="liveClock" class="clock-pill">--:--:--</span>
-        <span id="callStateBadge" class="badge">ນອກສາຍ</span>
+  <div id="appShell" class="app-shell">
+    <div id="chromeTop" class="chrome-block">
+      <div class="top-bar">
+        <h2>Vong Call</h2>
+        <div class="top-right">
+          <span id="liveClock" class="clock-pill">--:--:--</span>
+          <span id="callStateBadge" class="badge">ນອກສາຍ</span>
+        </div>
+      </div>
+
+      <div class="nav-tabs">
+        <button id="tabCall" class="tab-btn active" type="button" onclick="switchMainTab('call')">ໂທ + ວິດີໂອ</button>
+        <button id="tabChat" class="tab-btn" type="button" onclick="switchMainTab('chat')">ເມນູແຊັດ</button>
+      </div>
+
+      <div class="row">
+        <input id="myId" class="compact-input" type="text" placeholder="ID ເຮົາ (ເຊັ່ນ 96944959)" oninput="onIdentityChange()" />
+        <button class="btn-save" type="button" onclick="saveMyId()">ບັນທຶກ ID</button>
+      </div>
+
+      <div class="row">
+        <input id="targetId" class="compact-input" type="text" placeholder="ID ໝູ່ເພື່ອນ (ເຊັ່ນ 991971810)" oninput="onIdentityChange()" />
       </div>
     </div>
 
-    <div class="nav-tabs">
-      <button id="tabCall" class="tab-btn active" type="button" onclick="switchMainTab('call')">ໂທ + ວິດີໂອ</button>
-      <button id="tabChat" class="tab-btn" type="button" onclick="switchMainTab('chat')">ເມນູແຊັດ</button>
-    </div>
-
-    <div class="row">
-      <input id="myId" class="compact-input" type="text" placeholder="ID ເຮົາ (ເຊັ່ນ 96944959)" oninput="onIdentityChange()" />
-      <button class="btn-save" type="button" onclick="saveMyId()">ບັນທຶກ ID</button>
-    </div>
-
-    <div class="row">
-      <input id="targetId" class="compact-input" type="text" placeholder="ID ໝູ່ເພື່ອນ (ເຊັ່ນ 991971810)" oninput="onIdentityChange()" />
-    </div>
-
+    <!-- ສ່ວນໂທ + ວິດີໂອ -->
     <div id="callSection">
       <div id="preCallActions" class="row action-row" style="margin-bottom: 6px;">
         <button class="btn-call" type="button" onclick="startDirectCall()">ໂທອອກ</button>
@@ -162,27 +71,32 @@
       </div>
     </div>
 
+    <!-- ເມນູແຊັດ: ສະແດງຕອນກົດເຂົ້າເມນູແຊັດ -->
     <div id="chatMenuSection" class="chat-menu-box" style="display: none;">
       <div class="section-title">
         <span>ເລືອກຄົນຢາກແຊັດນຳ</span>
-        <span style="font-size: 0.7rem; color: var(--muted);">ກົດເລືອກ ID</span>
+        <span style="font-size: 0.7rem; color: var(--muted);">ກົດເລືອກ ID ເພື່ອເປີດຫ້ອງແຊັດ</span>
       </div>
       <div id="contactList" class="contact-list">
         <div class="chat-empty">ກຳລັງໂຫຼດລາຍຊື່ຜູ້ໃຊ້...</div>
       </div>
     </div>
 
-    <div id="chatRoomSection" class="chat-room">
+    <!-- ຫ້ອງແຊັດເຕັມຈໍ: ສະແດງສະເພາະຕອນກົດເລືອກຄົນແຊັດແລ້ວ -->
+    <div id="chatRoomSection" class="chat-room fullscreen-chat" style="display: none;">
       <div class="chat-room-header">
-        <div>
-          <div id="chatPeerTitle" class="peer-title">ຫ້ອງແຊັດ</div>
-          <div id="chatPeerPresence" class="presence-text offline-dot">ຍັງບໍ່ໄດ້ເລືອກຄົນແຊັດ</div>
+        <div class="chat-header-left">
+          <button class="btn-back" type="button" onclick="exitFullscreenChatToMenu()">← ກັບຄືນ</button>
+          <div>
+            <div id="chatPeerTitle" class="peer-title">ຫ້ອງແຊັດ</div>
+            <div id="chatPeerPresence" class="presence-text offline-dot">ຍັງບໍ່ໄດ້ເລືອກຄົນແຊັດ</div>
+          </div>
         </div>
         <div id="typingIndicator" class="typing-indicator"></div>
       </div>
 
       <div id="chatMessages" class="chat-messages">
-        <div class="chat-empty">ເລືອກຄົນໃນເມນູແຊັດ ຫຼື ປ້ອນ ID ປາຍທາງເພື່ອເລີ່ມແຊັດ</div>
+        <div class="chat-empty">ເລືອກຄົນໃນເມນູແຊັດເພື່ອເລີ່ມແຊັດ</div>
       </div>
 
       <div class="sticker-bar">
@@ -221,8 +135,10 @@
       </div>
     </div>
 
-    <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາບັນທຶກ ID ຂອງທ່ານ</div>
-    <div id="tokenInfo" class="token-box">FCM Token: ກຳລັງລໍຖ້າ...</div>
+    <div id="chromeBottom" class="chrome-block">
+      <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາບັນທຶກ ID ຂອງທ່ານ</div>
+      <div id="tokenInfo" class="token-box">FCM Token: ກຳລັງລໍຖ້າ...</div>
+    </div>
   </div>
 
   <div id="cameraModal" class="camera-modal" style="display: none;">
@@ -240,6 +156,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261209b"></script>
+  <script src="app.js?v=20261209c"></script>
 </body>
 </html>
