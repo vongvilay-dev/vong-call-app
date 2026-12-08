@@ -4,6 +4,7 @@ apply plugin: 'org.jetbrains.kotlin.android'
 android {
     namespace "com.vongvilay.callapp"
     compileSdk 34
+    compileSdkVersion 34
 
     defaultConfig {
         applicationId "com.vongvilay.callapp"
@@ -40,17 +41,14 @@ repositories {
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 
-    // AndroidX & Kotlin
     implementation "androidx.appcompat:appcompat:1.7.0"
     implementation "androidx.coordinatorlayout:coordinatorlayout:1.2.0"
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"
 
-    // Capacitor Android
     implementation project(':capacitor-android')
     implementation project(':capacitor-cordova-android-plugins')
 
-    // Firebase BoM & Cloud Messaging (FCM)
     implementation platform("com.google.firebase:firebase-bom:33.1.2")
     implementation "com.google.firebase:firebase-messaging-ktx"
 }
