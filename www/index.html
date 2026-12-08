@@ -114,7 +114,6 @@
       flex-shrink: 0;
     }
 
-    /* ຫຼຸດຂະໜາດເມນູ ຊ່ອງ ID ປຸ່ມບັນທຶກ ແລະ ປຸ່ມໂທລົງ ~50% */
     .nav-tabs {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -212,6 +211,115 @@
     .btn-cam { background: #0284c7; }
     .btn-tool { background: #334155; }
     .btn-back { background: #334155; padding: 6px 9px; font-size: 0.72rem; border-radius: 7px; }
+
+    .dial-pad-box,
+    .call-logs-box {
+      background: var(--card-2);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 11px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .dial-pad-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .dial-pad-tools {
+      display: flex;
+      gap: 4px;
+    }
+
+    .btn-pad-tool {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 3px 7px;
+      font-size: 0.68rem;
+      border-radius: 6px;
+    }
+
+    .dial-pad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .dial-key {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 7px 4px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border-radius: 8px;
+    }
+
+    .call-log-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      background: var(--card);
+      padding: 3px;
+      border-radius: 8px;
+    }
+
+    .log-tab-btn {
+      width: 100%;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 4px;
+      font-size: 0.68rem;
+      border-radius: 6px;
+    }
+
+    .log-tab-btn.active {
+      background: var(--blue);
+      color: #fff;
+    }
+
+    .call-log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 135px;
+      overflow-y: auto;
+    }
+
+    .call-log-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .call-log-id {
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .call-log-meta {
+      font-size: 0.66rem;
+      color: var(--muted);
+    }
+
+    .call-log-action {
+      font-size: 0.68rem;
+      color: #86efac;
+      font-weight: 600;
+      white-space: nowrap;
+    }
 
     .call-stage {
       position: relative;
@@ -589,8 +697,8 @@
       </div>
 
       <div class="row">
-        <input id="myId" class="compact-input" type="text" placeholder="ID ເຮົາ (ເຊັ່ນ 96944959)" oninput="onIdentityChange()" />
-        <button class="btn-save" type="button" onclick="saveMyId()">ບັນທຶກ ID</button>
+        <input id="myId" class="compact-input" type="text" placeholder="ID ເຮົາ (ຜູກໄດ້ຄັ້ງດຽວ/ເຄື່ອງ)" oninput="onIdentityChange()" />
+        <button id="saveMyIdBtn" class="btn-save" type="button" onclick="saveMyId()">ບັນທຶກ ID</button>
       </div>
 
       <div class="row">
@@ -606,7 +714,44 @@
         <button class="btn-hangup" type="button" onclick="hangUpCall()">ວາງສາຍ</button>
       </div>
 
-      <div id="callStage" class="call-stage">
+      <!-- ແປ້ນກົດຕົວເລກເພື່ອໂທ -->
+      <div id="dialPadSection" class="dial-pad-box">
+        <div class="dial-pad-header">
+          <span>ແປ້ນກົດຕົວເລກ</span>
+          <div class="dial-pad-tools">
+            <button class="btn-pad-tool" type="button" onclick="backspaceTargetId()">⌫ ລຶບ</button>
+            <button class="btn-pad-tool" type="button" onclick="clearTargetId()">ລ້າງ</button>
+          </div>
+        </div>
+        <div class="dial-pad-grid">
+          <button class="dial-key" type="button" onclick="appendDialDigit('1')">1</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('2')">2</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('3')">3</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('4')">4</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('5')">5</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('6')">6</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('7')">7</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('8')">8</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('9')">9</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('*')">*</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('0')">0</button>
+          <button class="dial-key" type="button" onclick="appendDialDigit('#')">#</button>
+        </div>
+      </div>
+
+      <!-- ປະຫວັດສາຍ: ສາຍໂທເຂົ້າ / ໂທອອກ / ສາຍບໍ່ໄດ້ຮັບ -->
+      <div id="callLogsSection" class="call-logs-box">
+        <div class="call-log-tabs">
+          <button id="logTabIncoming" class="log-tab-btn active" type="button" onclick="switchCallLogTab('incoming')">ສາຍໂທເຂົ້າ</button>
+          <button id="logTabOutgoing" class="log-tab-btn" type="button" onclick="switchCallLogTab('outgoing')">ໂທອອກ</button>
+          <button id="logTabMissed" class="log-tab-btn" type="button" onclick="switchCallLogTab('missed')">ສາຍບໍ່ໄດ້ຮັບ</button>
+        </div>
+        <div id="callLogList" class="call-log-list">
+          <div class="chat-empty">ຍັງບໍ່ມີປະຫວັດສາຍ</div>
+        </div>
+      </div>
+
+      <div id="callStage" class="call-stage" style="display: none;">
         <div id="mainVideoBox" class="main-video-box" onclick="swapMainAndPip(event)">
           <video id="remoteVideo" autoplay playsinline></video>
           <span id="mainVideoLabel" class="video-label">ປາຍທາງ (ເຕັມຈໍ)</span>
@@ -717,6 +862,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261209e"></script>
+  <script src="app.js?v=20261209full"></script>
 </body>
 </html>
