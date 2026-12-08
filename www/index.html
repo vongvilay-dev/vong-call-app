@@ -1,1 +1,56 @@
 
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vong Call - WebRTC</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
+    .card { max-width: 520px; margin: 0 auto; background: #1e293b; border-radius: 14px; padding: 16px; }
+    h2 { margin: 0 0 12px; font-size: 20px; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; }
+    button { padding: 10px 14px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: #22c55e; color: #052e16; }
+    .btn-danger { background: #ef4444; color: #fff; }
+    .btn-sec { background: #334155; color: #f8fafc; }
+    .videos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    video { width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 10px; object-fit: cover; }
+    .status { margin-top: 10px; font-size: 13px; color: #94a3b8; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Vong Call (WebRTC + Firestore)</h2>
+
+    <div class="row">
+      <input id="myId" placeholder="ID ຂອງຂ້ອຍ (ເຊັ່ນ user_a)" />
+      <button class="btn-sec" id="saveUserBtn">ບັນທຶກ ID</button>
+    </div>
+
+    <div class="row">
+      <input id="roomId" placeholder="ລະຫັດຫ້ອງໂທ (Call ID ເຊັ່ນ room_123)" />
+    </div>
+
+    <div class="row">
+      <button class="btn-primary" id="startCallBtn">ໂທອອກ (Create Call)</button>
+      <button class="btn-sec" id="joinCallBtn">ຮັບ/ເຂົ້າສາຍ (Join)</button>
+      <button class="btn-danger" id="hangupBtn">ວາງສາຍ</button>
+    </div>
+
+    <div class="videos">
+      <video id="localVideo" autoplay muted playsinline></video>
+      <video id="remoteVideo" autoplay playsinline></video>
+    </div>
+
+    <div class="status" id="statusText">ພ້ອມໃຊ້ງານ...</div>
+  </div>
+
+  <!-- Firebase Compat SDK (ໃຊ້ງານງ່າຍໃນ Vanilla JS + Capacitor) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
