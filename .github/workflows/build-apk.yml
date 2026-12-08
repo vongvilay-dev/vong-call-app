@@ -112,7 +112,12 @@ jobs:
           sed -i "/apply from: ['\"]variables\.gradle['\"]/d" app/build.gradle
           sed -i '/task clean(/,/^}/d' app/build.gradle
           sed -i -E 's/(minSdk(Version)?[[:space:]]*=*[[:space:]]*)23/\124/g' variables.gradle app/build.gradle 2>/dev/null || true
-          ./gradlew assembleDebug
+          set -o pipefail
+          ./gradlew assembleDebug --console=plain 2>&1 | tee /tmp/gradle.log || {
+            echo "=== KOTLIN / COMPILER ERRORS ==="
+            grep -nE "^e:|error:" /tmp/gradle.log || tail -n 60 /tmp/gradle.log
+            exit 1
+          }
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
