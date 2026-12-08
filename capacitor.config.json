@@ -3,6 +3,8 @@
   "appName": "Vong Call",
   "webDir": "www",
   "server": {
-    "androidScheme": "https"
+    "url": "https://vong-call-app.onrender.com",
+    "androidScheme": "https",
+    "cleartext": false
   }
 }
