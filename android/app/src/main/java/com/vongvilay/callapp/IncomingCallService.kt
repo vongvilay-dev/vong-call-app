@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
@@ -43,13 +44,25 @@ class IncomingCallService : Service() {
 
                 createNotificationChannel()
                 val notification = buildIncomingNotification(callerName, roomId)
-                startForeground(NOTIF_ID, notification)
+                startForegroundWithType(notification)
 
                 startRingtoneAndVibrate()
                 launchIncomingScreen(callerName, roomId)
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun startForegroundWithType(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIF_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+            )
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
     }
 
     private fun launchIncomingScreen(callerName: String, roomId: String) {
@@ -62,7 +75,11 @@ class IncomingCallService : Service() {
             putExtra("callerName", callerName)
             putExtra("roomId", roomId)
         }
-        startActivity(screenIntent)
+        try {
+            startActivity(screenIntent)
+        } catch (_: Exception) {
+            // ອີງ fullScreenIntent ໃນ Notification ຖ້າລະບົບບລັອກການເປີດ Activity ຈາກ Background
+        }
     }
 
     private fun startRingtoneAndVibrate() {
@@ -70,20 +87,25 @@ class IncomingCallService : Service() {
 
         try {
             val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(applicationContext, ringtoneUri)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                isLooping = true
-                prepare()
-                start()
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+
+            if (ringtoneUri != null) {
+                mediaPlayer = MediaPlayer().apply {
+                    setDataSource(applicationContext, ringtoneUri)
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    isLooping = true
+                    prepare()
+                    start()
+                }
             }
         } catch (_: Exception) {
-            // ປ່ອຍຜ່ານຖ້າເຄື່ອງບໍ່ມີສຽງຣິງໂທນເລີ່ມຕົ້ນ
+            // ປ່ອຍຜ່ານຖ້າເຄື່ອງບໍ່ສາມາດຫຼິ້ນສຽງຣິງໂທນໄດ້
         }
 
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -161,3 +183,6 @@ class IncomingCallService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+```[cite: 6]
+
+ຢາກໃຫ້ກວດໄຟລ໌ `.kt` ຕໍ່ໄປ (ເຊັ່ນ `MainActivity.kt` ຫຼື `VongFirebaseMessagingService.kt`) ບໍ່?
