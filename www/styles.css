@@ -218,21 +218,27 @@ button {
 .btn-back { background: #334155; padding: 6px 9px; font-size: 0.72rem; border-radius: 7px; }
 
 .call-stage {
-  position: relative;
-  width: 100%;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #020617;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-}
+      position: relative;
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 240px;
+      max-height: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #020617;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      display: flex;
+      flex-direction: column;
+    }
 
 .main-video-box {
-  position: relative;
-  width: 100%;
-  height: clamp(270px, 54dvh, 430px);
-  background: #020617;
-  cursor: pointer;
-}
+      position: relative;
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 140px;
+      max-height: 46dvh;
+      background: #020617;
+    }
 
 .main-video-box video {
   width: 100%;
@@ -315,13 +321,15 @@ button {
 }
 
 .in-call-overlay {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  padding: 6px;
-  background: rgba(15, 23, 42, 0.96);
-  border-top: 1px solid rgba(148, 163, 184, 0.2);
-}
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      padding: 7px;
+      background: #0f172a;
+      border-top: 1px solid rgba(148, 163, 184, 0.28);
+      flex-shrink: 0;
+      z-index: 10;
+    }
 
 .btn-ctrl {
   width: 100%;
