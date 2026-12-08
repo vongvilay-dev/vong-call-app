@@ -1021,14 +1021,16 @@ function refreshInCallControlsUI(showBar) {
     switchBtn.textContent = localFacingMode === "environment" ? "⇄ ກ້ອງໜ້າ" : "⇄ ກ້ອງຫຼັງ";
   }
 
+  const supportsScreenShare = Boolean(
+    navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function"
+  );
   const shareBtn = document.getElementById("shareScreenBtn");
   if (shareBtn) {
-    shareBtn.style.display = "block";
+    shareBtn.style.display = supportsScreenShare ? "inline-block" : "none";
     shareBtn.textContent = isSharingScreen ? "⏹ ຢຸດແຊຣ໌" : "🖥 ແຊຣ໌ຈໍ";
     shareBtn.classList.toggle("active-state", isSharingScreen);
   }
 }
-
 function updateRemoteHandUI(raised, peerId) {
   const badge = document.getElementById("remoteHandBadge");
   const banner = document.getElementById("peerHandBanner");
