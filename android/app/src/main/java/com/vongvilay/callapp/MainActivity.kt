@@ -15,20 +15,19 @@ class MainActivity : BridgeActivity() {
 
     companion object {
         private const val TAG = "VongCallMainActivity"
-        private const val REQ_POST_NOTIFICATIONS = 2001
+        private const val REQ_RUNTIME_PERMS = 2001
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        requestNotificationPermissionIfNeeded()
+        requestRuntimePermissionsIfNeeded()
         fetchAndSendFcmToken()
         handleIncomingCallIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
-        // ສົ່ງ token ທີ່ມີຢູ່ໃນ SharedPreferences ອີກຄັ້ງເມື່ອກັບມາໜ້າແອັບ (ເຜື່ອ WebView ໂຫຼດຊ້າຕອນເປີດຄັ້ງທຳອິດ)
         val cachedToken = getSharedPreferences("vong_call_prefs", MODE_PRIVATE)
             .getString("fcm_token", null)
         if (!cachedToken.isNullOrEmpty()) {
@@ -42,17 +41,35 @@ class MainActivity : BridgeActivity() {
         handleIncomingCallIntent(intent)
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
+    private fun requestRuntimePermissionsIfNeeded() {
+        val neededPermissions = mutableListOf<String>()
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
             ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    REQ_POST_NOTIFICATIONS
-                )
+                neededPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
             }
+        }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            neededPermissions.add(Manifest.permission.RECORD_AUDIO)
+        }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            neededPermissions.add(Manifest.permission.CAMERA)
+        }
+
+        if (neededPermissions.isNotEmpty()) {
+            ActivityCompat.requestPermissions(
+                this,
+                neededPermissions.toTypedArray(),
+                REQ_RUNTIME_PERMS
+            )
         }
     }
 
@@ -73,11 +90,17 @@ class MainActivity : BridgeActivity() {
             }
     }
 
+    private fun escapeJsString(value: String): String {
+        return value
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+    }
+
     private fun sendTokenToWebView(token: String) {
         bridge?.webView?.post {
-            val escapedToken = token
-                .replace("\\", "\\\\")
-                .replace("'", "\\'")
+            val escapedToken = escapeJsString(token)
             val js = """
                 (function() {
                   try {
@@ -101,17 +124,22 @@ class MainActivity : BridgeActivity() {
 
         if (roomId.isNotEmpty()) {
             bridge?.webView?.post {
-                val escapedRoomId = roomId
-                    .replace("\\", "\\\\")
-                    .replace("'", "\\'")
+                val escapedRoomId = escapeJsString(roomId)
                 val js = """
                     (function() {
-                      const roomInput = document.getElementById('roomId');
-                      if (roomInput) {
-                        roomInput.value = '$escapedRoomId';
+                      function applyCallRoom() {
+                        const roomInput = document.getElementById('roomId');
+                        if (roomInput) {
+                          roomInput.value = '$escapedRoomId';
+                        }
+                        if ($autoJoin && typeof joinCall === 'function') {
+                          joinCall();
+                          return true;
+                        }
+                        return !!roomInput;
                       }
-                      if ($autoJoin && typeof joinCall === 'function') {
-                        joinCall();
+                      if (!applyCallRoom()) {
+                        setTimeout(applyCallRoom, 800);
                       }
                     })();
                 """.trimIndent()
