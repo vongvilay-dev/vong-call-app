@@ -2,7 +2,7 @@
 <html lang="lo">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Vong Call · ໂທ + ເມນູແຊັດຄົບວົງຈອນ</title>
 
   <style>
@@ -17,6 +17,7 @@
       --green: #16a34a;
       --slate: #475569;
       --red: #dc2626;
+      --pink: #ec4899;
       --bubble-me: #2563eb;
       --bubble-other: #334155;
     }
@@ -24,52 +25,54 @@
     * {
       box-sizing: border-box;
       font-family: system-ui, -apple-system, "Noto Sans Lao", sans-serif;
+      -webkit-tap-highlight-color: transparent;
     }
 
     html,
     body {
       margin: 0;
       padding: 0;
-      min-height: 100dvh;
+      height: 100dvh;
       width: 100%;
       background: var(--bg) !important;
       color: var(--text) !important;
+      overflow-x: hidden;
     }
 
     body {
       display: flex;
       justify-content: center;
-      align-items: flex-start;
-      padding: 8px;
+      align-items: stretch;
+      padding: calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
     }
 
     .app-shell {
       width: 100%;
-      max-width: 560px;
+      max-width: 540px;
+      height: 100%;
+      max-height: 100dvh;
       background: var(--card);
       border: 1px solid rgba(148, 163, 184, 0.22);
       border-radius: 14px;
-      padding: 10px;
+      padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
+      overflow-y: auto;
+      overflow-x: hidden;
     }
 
     .app-shell.chat-fullscreen-mode {
-      min-height: calc(100dvh - 16px);
-      padding: 8px;
+      padding: 6px;
       gap: 0;
+      overflow: hidden;
     }
 
     .chrome-block {
       display: flex;
       flex-direction: column;
-      gap: 7px;
-      margin-top: 7px;
-    }
-
-    .chrome-block:first-child {
-      margin-top: 0;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .top-bar {
@@ -77,11 +80,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
+      min-height: 24px;
     }
 
     h2 {
       margin: 0;
-      font-size: 0.96rem;
+      font-size: clamp(0.88rem, 3.6vw, 0.98rem);
       color: #f8fafc;
       white-space: nowrap;
     }
@@ -89,13 +93,13 @@
     .top-right {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       flex-shrink: 0;
     }
 
     .clock-pill {
-      font-size: 0.68rem;
-      padding: 2px 7px;
+      font-size: clamp(0.62rem, 2.5vw, 0.68rem);
+      padding: 2px 6px;
       border-radius: 999px;
       background: var(--card-2);
       color: #e2e8f0;
@@ -104,8 +108,8 @@
     }
 
     .badge {
-      font-size: 0.68rem;
-      padding: 2px 7px;
+      font-size: clamp(0.62rem, 2.5vw, 0.68rem);
+      padding: 2px 6px;
       border-radius: 999px;
       background: rgba(59, 130, 246, 0.2);
       color: #93c5fd;
@@ -132,10 +136,12 @@
       background: transparent;
       color: var(--muted);
       font-weight: 600;
-      font-size: 0.72rem;
+      font-size: clamp(0.68rem, 2.8vw, 0.74rem);
       line-height: 1.15;
       cursor: pointer;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .tab-btn.active {
@@ -148,6 +154,7 @@
       gap: 5px;
       width: 100%;
       align-items: center;
+      min-width: 0;
     }
 
     .action-row {
@@ -162,29 +169,29 @@
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
-      font-size: 0.74rem;
-      line-height: 1.15;
+      font-size: clamp(0.7rem, 2.9vw, 0.76rem);
+      line-height: 1.2;
     }
 
     input {
       flex: 1 1 auto;
       min-width: 0;
-      padding: 8px 10px;
-      border-radius: 9px;
+      padding: 7px 9px;
+      border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
-      font-size: 0.84rem;
+      font-size: clamp(0.76rem, 3.1vw, 0.84rem);
     }
 
     button {
-      padding: 7px 9px;
+      padding: 6px 8px;
       border: none;
       border-radius: 8px;
       font-weight: 600;
       cursor: pointer;
       color: #fff;
-      font-size: 0.75rem;
+      font-size: clamp(0.68rem, 2.7vw, 0.75rem);
       line-height: 1.15;
       white-space: nowrap;
       flex-shrink: 0;
@@ -194,8 +201,8 @@
     .btn-call,
     .btn-join,
     .btn-hangup {
-      padding: 5px 7px;
-      font-size: 0.7rem;
+      padding: 6px 7px;
+      font-size: clamp(0.66rem, 2.6vw, 0.72rem);
       border-radius: 7px;
     }
 
@@ -210,55 +217,25 @@
     .btn-loc { background: #0d9488; }
     .btn-cam { background: #0284c7; }
     .btn-tool { background: #334155; }
-    .btn-back { background: #334155; padding: 6px 9px; font-size: 0.72rem; border-radius: 7px; }
+    .btn-back { background: #334155; padding: 5px 8px; font-size: 0.7rem; border-radius: 7px; }
 
-    .dial-pad-box,
+    #callSection {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
     .call-logs-box {
       background: var(--card-2);
       border: 1px solid rgba(148, 163, 184, 0.16);
       border-radius: 11px;
-      padding: 8px;
+      padding: 7px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      margin-bottom: 6px;
-    }
-
-    .dial-pad-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.74rem;
-      font-weight: 700;
-    }
-
-    .dial-pad-tools {
-      display: flex;
-      gap: 4px;
-    }
-
-    .btn-pad-tool {
-      background: var(--card);
-      border: 1px solid var(--border);
-      padding: 3px 7px;
-      font-size: 0.68rem;
-      border-radius: 6px;
-    }
-
-    .dial-pad-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 5px;
-    }
-
-    .dial-key {
-      width: 100%;
-      background: var(--card);
-      border: 1px solid var(--border);
-      padding: 7px 4px;
-      font-size: 0.85rem;
-      font-weight: 700;
-      border-radius: 8px;
+      flex: 1 1 auto;
+      min-height: 110px;
     }
 
     .call-log-tabs {
@@ -268,27 +245,60 @@
       background: var(--card);
       padding: 3px;
       border-radius: 8px;
+      flex-shrink: 0;
     }
 
     .log-tab-btn {
       width: 100%;
-      background: transparent;
-      color: var(--muted);
-      padding: 5px 4px;
-      font-size: 0.68rem;
+      background: var(--card-2);
+      color: var(--text);
+      padding: 5px 3px;
+      font-size: clamp(0.62rem, 2.4vw, 0.7rem);
       border-radius: 6px;
+      opacity: 0.82;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .log-tab-btn.active {
-      background: var(--blue);
+    #logTabIncoming {
+      background: rgba(22, 163, 74, 0.25);
+      color: #86efac;
+      border: 1px solid rgba(22, 163, 74, 0.45);
+    }
+    #logTabIncoming.active {
+      background: #16a34a;
       color: #fff;
+      opacity: 1;
+    }
+
+    #logTabMissed {
+      background: rgba(220, 38, 38, 0.25);
+      color: #fca5a5;
+      border: 1px solid rgba(220, 38, 38, 0.45);
+    }
+    #logTabMissed.active {
+      background: #dc2626;
+      color: #fff;
+      opacity: 1;
+    }
+
+    #logTabOutgoing {
+      background: rgba(236, 72, 153, 0.25);
+      color: #f9a8d4;
+      border: 1px solid rgba(236, 72, 153, 0.45);
+    }
+    #logTabOutgoing.active {
+      background: #ec4899;
+      color: #fff;
+      opacity: 1;
     }
 
     .call-log-list {
       display: flex;
       flex-direction: column;
       gap: 4px;
-      max-height: 135px;
+      flex: 1 1 auto;
+      max-height: 26dvh;
       overflow-y: auto;
     }
 
@@ -304,38 +314,61 @@
       cursor: pointer;
     }
 
+    .call-log-item.log-incoming { border-left: 4px solid #16a34a; }
+    .call-log-item.log-missed { border-left: 4px solid #dc2626; }
+    .call-log-item.log-outgoing { border-left: 4px solid #ec4899; }
+
     .call-log-id {
-      font-size: 0.78rem;
+      font-size: clamp(0.72rem, 2.9vw, 0.78rem);
       font-weight: 700;
     }
 
     .call-log-meta {
-      font-size: 0.66rem;
+      font-size: clamp(0.6rem, 2.3vw, 0.66rem);
       color: var(--muted);
     }
 
     .call-log-action {
-      font-size: 0.68rem;
-      color: #86efac;
-      font-weight: 600;
+      font-size: clamp(0.62rem, 2.4vw, 0.68rem);
+      font-weight: 700;
       white-space: nowrap;
+      padding: 3px 6px;
+      border-radius: 6px;
+    }
+
+    .log-incoming .call-log-action {
+      background: rgba(22, 163, 74, 0.2);
+      color: #86efac;
+    }
+    .log-missed .call-log-action {
+      background: rgba(220, 38, 38, 0.2);
+      color: #fca5a5;
+    }
+    .log-outgoing .call-log-action {
+      background: rgba(236, 72, 153, 0.2);
+      color: #f9a8d4;
     }
 
     .call-stage {
       position: relative;
       width: 100%;
+      flex: 1 1 auto;
+      min-height: 220px;
       border-radius: 12px;
       overflow: hidden;
       background: #020617;
       border: 1px solid rgba(148, 163, 184, 0.22);
+      display: flex;
+      flex-direction: column;
     }
 
     .main-video-box {
       position: relative;
       width: 100%;
-      height: clamp(270px, 54dvh, 430px);
+      flex: 1 1 auto;
+      min-height: 170px;
+      max-height: 62dvh;
       background: #020617;
-      cursor: pointer;
     }
 
     .main-video-box video {
@@ -349,7 +382,7 @@
       position: absolute;
       right: 8px;
       top: 8px;
-      width: clamp(86px, 24vw, 122px);
+      width: clamp(72px, 22vw, 114px);
       aspect-ratio: 3 / 4;
       border-radius: 9px;
       overflow: hidden;
@@ -357,7 +390,6 @@
       border: 2px solid rgba(255, 255, 255, 0.85);
       box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
       z-index: 4;
-      cursor: pointer;
     }
 
     .pip-video-box video {
@@ -371,36 +403,44 @@
       position: absolute;
       left: 8px;
       bottom: 8px;
-      font-size: 0.68rem;
+      font-size: 0.66rem;
       padding: 2px 7px;
       border-radius: 6px;
       background: rgba(15, 23, 42, 0.85);
       color: #e2e8f0;
       z-index: 3;
+      max-width: calc(100% - 16px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .pip-label {
       position: absolute;
-      left: 5px;
-      bottom: 5px;
-      font-size: 0.62rem;
+      left: 4px;
+      bottom: 4px;
+      font-size: 0.58rem;
       padding: 2px 5px;
       border-radius: 5px;
       background: rgba(15, 23, 42, 0.88);
       color: #fff;
       z-index: 5;
+      max-width: calc(100% - 8px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .hand-banner {
       position: absolute;
       left: 8px;
       top: 8px;
-      max-width: calc(100% - 140px);
-      padding: 5px 8px;
+      max-width: calc(100% - 130px);
+      padding: 4px 7px;
       border-radius: 8px;
       background: rgba(245, 158, 11, 0.95);
       color: #0f172a;
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       font-weight: 700;
       z-index: 5;
     }
@@ -409,7 +449,7 @@
       position: absolute;
       left: 6px;
       top: 6px;
-      font-size: 0.64rem;
+      font-size: 0.62rem;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 999px;
@@ -421,18 +461,21 @@
     .in-call-overlay {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 5px;
+      gap: 4px;
       padding: 6px;
       background: rgba(15, 23, 42, 0.96);
       border-top: 1px solid rgba(148, 163, 184, 0.2);
+      flex-shrink: 0;
     }
 
     .btn-ctrl {
       width: 100%;
       background: #334155;
-      padding: 6px 5px;
-      font-size: 0.7rem;
+      padding: 6px 4px;
+      font-size: clamp(0.62rem, 2.4vw, 0.7rem);
       border-radius: 7px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .btn-ctrl.active-state { background: #d97706; }
     .btn-ctrl-chat { background: #2563eb; }
@@ -444,28 +487,35 @@
       background: var(--card-2);
       border: 1px solid rgba(148, 163, 184, 0.16);
       border-radius: 12px;
-      padding: 9px;
+      padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .chat-menu-box {
+      flex: 1 1 auto;
     }
 
     .chat-room.fullscreen-chat {
-      flex: 1;
-      min-height: calc(100dvh - 32px);
+      flex: 1 1 auto;
+      height: 100%;
+      max-height: 100%;
     }
 
     .section-title {
-      font-size: 0.8rem;
+      font-size: clamp(0.74rem, 3vw, 0.8rem);
       font-weight: 700;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .hint-text {
-      font-size: 0.7rem;
+      font-size: clamp(0.62rem, 2.4vw, 0.68rem);
       color: var(--muted);
       font-weight: 400;
     }
@@ -474,8 +524,9 @@
       display: flex;
       flex-direction: column;
       gap: 5px;
-      max-height: 260px;
+      flex: 1 1 auto;
       overflow-y: auto;
+      min-height: 0;
     }
 
     .contact-item {
@@ -483,7 +534,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 8px 10px;
+      padding: 7px 9px;
       border-radius: 9px;
       background: var(--card);
       border: 1px solid var(--border);
@@ -495,7 +546,7 @@
     }
 
     .contact-name {
-      font-size: 0.82rem;
+      font-size: clamp(0.76rem, 3vw, 0.82rem);
       font-weight: 600;
     }
 
@@ -505,42 +556,48 @@
 
     .online-dot {
       color: #4ade80;
-      font-size: 0.7rem;
+      font-size: 0.68rem;
     }
 
     .offline-dot {
       color: var(--muted);
-      font-size: 0.7rem;
+      font-size: 0.68rem;
     }
 
     .chat-room-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      padding-bottom: 6px;
+      gap: 6px;
+      padding-bottom: 5px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      flex-shrink: 0;
     }
 
     .chat-header-left {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      min-width: 0;
     }
 
     .peer-title {
-      font-size: 0.86rem;
+      font-size: clamp(0.78rem, 3.1vw, 0.86rem);
       font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .typing-indicator {
-      font-size: 0.7rem;
+      font-size: 0.66rem;
       color: #93c5fd;
+      white-space: nowrap;
     }
 
     .chat-messages {
-      flex: 1;
-      min-height: 240px;
+      flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -551,16 +608,16 @@
     .chat-empty {
       margin: auto;
       text-align: center;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--muted);
-      padding: 12px;
+      padding: 10px;
     }
 
     .msg {
-      max-width: 84%;
-      padding: 7px 10px;
+      max-width: 85%;
+      padding: 7px 9px;
       border-radius: 11px;
-      font-size: 0.82rem;
+      font-size: clamp(0.76rem, 3vw, 0.82rem);
       word-wrap: break-word;
     }
 
@@ -577,14 +634,14 @@
     }
 
     .msg-meta {
-      font-size: 0.64rem;
+      font-size: 0.62rem;
       opacity: 0.8;
       margin-bottom: 2px;
     }
 
     .msg-read-status {
-      font-size: 0.64rem;
-      margin-top: 3px;
+      font-size: 0.62rem;
+      margin-top: 2px;
       text-align: right;
     }
 
@@ -593,70 +650,82 @@
       font-weight: 600;
     }
 
-    .msg-like { font-size: 1.5rem; }
-    .msg-sticker { font-size: 1.8rem; }
-    .msg img, .msg video { max-width: 100%; border-radius: 8px; margin-top: 4px; }
-    .msg audio { width: 100%; max-width: 220px; height: 32px; margin-top: 4px; }
+    .msg-like { font-size: 1.4rem; }
+    .msg-sticker { font-size: 1.7rem; }
+    .msg img, .msg video { max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 4px; object-fit: cover; }
+    .msg audio { width: 100%; max-width: 210px; height: 30px; margin-top: 4px; }
 
     .sticker-bar {
       display: flex;
-      gap: 5px;
+      gap: 4px;
       overflow-x: auto;
+      flex-shrink: 0;
+      padding-bottom: 2px;
     }
 
     .sticker-btn {
       background: var(--card);
       border: 1px solid var(--border);
-      padding: 4px 7px;
+      padding: 4px 6px;
       border-radius: 7px;
-      font-size: 0.95rem;
+      font-size: 0.9rem;
     }
 
     .media-toolbar {
-      display: flex;
-      gap: 5px;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      flex-shrink: 0;
     }
 
     .media-toolbar button {
-      padding: 6px 8px;
-      font-size: 0.7rem;
+      width: 100%;
+      padding: 5px 4px;
+      font-size: clamp(0.62rem, 2.4vw, 0.68rem);
       border-radius: 7px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .status {
-      padding: 7px 10px;
-      border-radius: 9px;
+      padding: 6px 8px;
+      border-radius: 8px;
       background: var(--card-2);
       border: 1px solid rgba(148, 163, 184, 0.14);
-      font-size: 0.76rem;
+      font-size: clamp(0.66rem, 2.6vw, 0.74rem);
       color: #cbd5e1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .token-box {
-      font-size: 0.68rem;
+      font-size: 0.62rem;
       color: var(--muted);
-      word-break: break-all;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .camera-modal {
       position: fixed;
       inset: 0;
-      background: rgba(2,6,23,0.86);
+      background: rgba(2,6,23,0.88);
       z-index: 999;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 12px;
+      padding: 10px;
     }
 
     .camera-card {
       width: 100%;
-      max-width: 440px;
+      max-width: 420px;
+      max-height: 92dvh;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -664,10 +733,24 @@
 
     .camera-card video {
       width: 100%;
+      max-height: 55dvh;
       aspect-ratio: 4 / 3;
       border-radius: 10px;
       background: #000;
       object-fit: cover;
+    }
+
+    @media (max-height: 620px) {
+      .main-video-box {
+        min-height: 130px;
+        max-height: 48dvh;
+      }
+      .pip-video-box {
+        width: 66px;
+      }
+      .call-log-list {
+        max-height: 18dvh;
+      }
     }
 
     body.privacy-blur .app-shell {
@@ -714,37 +797,12 @@
         <button class="btn-hangup" type="button" onclick="hangUpCall()">ວາງສາຍ</button>
       </div>
 
-      <!-- ແປ້ນກົດຕົວເລກເພື່ອໂທ -->
-      <div id="dialPadSection" class="dial-pad-box">
-        <div class="dial-pad-header">
-          <span>ແປ້ນກົດຕົວເລກ</span>
-          <div class="dial-pad-tools">
-            <button class="btn-pad-tool" type="button" onclick="backspaceTargetId()">⌫ ລຶບ</button>
-            <button class="btn-pad-tool" type="button" onclick="clearTargetId()">ລ້າງ</button>
-          </div>
-        </div>
-        <div class="dial-pad-grid">
-          <button class="dial-key" type="button" onclick="appendDialDigit('1')">1</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('2')">2</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('3')">3</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('4')">4</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('5')">5</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('6')">6</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('7')">7</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('8')">8</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('9')">9</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('*')">*</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('0')">0</button>
-          <button class="dial-key" type="button" onclick="appendDialDigit('#')">#</button>
-        </div>
-      </div>
-
-      <!-- ປະຫວັດສາຍ: ສາຍໂທເຂົ້າ / ໂທອອກ / ສາຍບໍ່ໄດ້ຮັບ -->
+      <!-- ປະຫວັດສາຍ: ສາຍໂທເຂົ້າ (ສີຂຽວ) / ບໍ່ໄດ້ຮັບ (ສີແດງ) / ໂທອອກ (ສີຊົມພູ) -->
       <div id="callLogsSection" class="call-logs-box">
         <div class="call-log-tabs">
           <button id="logTabIncoming" class="log-tab-btn active" type="button" onclick="switchCallLogTab('incoming')">ສາຍໂທເຂົ້າ</button>
+          <button id="logTabMissed" class="log-tab-btn" type="button" onclick="switchCallLogTab('missed')">ບໍ່ໄດ້ຮັບ</button>
           <button id="logTabOutgoing" class="log-tab-btn" type="button" onclick="switchCallLogTab('outgoing')">ໂທອອກ</button>
-          <button id="logTabMissed" class="log-tab-btn" type="button" onclick="switchCallLogTab('missed')">ສາຍບໍ່ໄດ້ຮັບ</button>
         </div>
         <div id="callLogList" class="call-log-list">
           <div class="chat-empty">ຍັງບໍ່ມີປະຫວັດສາຍ</div>
@@ -752,13 +810,13 @@
       </div>
 
       <div id="callStage" class="call-stage" style="display: none;">
-        <div id="mainVideoBox" class="main-video-box" onclick="swapMainAndPip(event)">
+        <div id="mainVideoBox" class="main-video-box">
           <video id="remoteVideo" autoplay playsinline></video>
           <span id="mainVideoLabel" class="video-label">ປາຍທາງ (ເຕັມຈໍ)</span>
           <span id="remoteHandBadge" class="hand-tag" style="display: none;">✋ ຍົກມື</span>
         </div>
 
-        <div id="pipVideoBox" class="pip-video-box" onclick="swapMainAndPip(event)" title="ກົດເພື່ອສະຫຼັບໜ້າຈໍ">
+        <div id="pipVideoBox" class="pip-video-box">
           <video id="localVideo" autoplay playsinline muted></video>
           <span id="pipVideoLabel" class="pip-label">ກ້ອງເຮົາ</span>
           <span id="localHandBadge" class="hand-tag" style="display: none;">✋ ຍົກມື</span>
@@ -767,12 +825,12 @@
         <div id="peerHandBanner" class="hand-banner" style="display: none;"></div>
 
         <div id="inCallControls" class="in-call-overlay" style="display: none;">
-          <button id="raiseHandBtn" class="btn-ctrl" type="button" onclick="toggleRaiseHand()">✋ ຍົກມື</button>
+          <button id="hangupInCallBtn" class="btn-ctrl btn-ctrl-end" type="button" onclick="hangUpCall()">ວາງສາຍ</button>
           <button id="muteMicBtn" class="btn-ctrl" type="button" onclick="toggleMicMute()">🎤 ປິດສຽງ</button>
-          <button id="toggleCamBtn" class="btn-ctrl" type="button" onclick="toggleCameraVideo()">📷 ປິດກ້ອງ</button>
+          <button id="toggleCamBtn" class="btn-ctrl" type="button" onclick="toggleCameraVideo()">📷 ປິດວິດີໂອ</button>
+          <button id="switchFacingBtn" class="btn-ctrl btn-ctrl-swap" type="button" onclick="switchLocalCameraFacing()">⇄ ສະຫຼັບກ້ອງ</button>
+          <button id="raiseHandBtn" class="btn-ctrl" type="button" onclick="toggleRaiseHand()">✋ ຍົກມື</button>
           <button class="btn-ctrl btn-ctrl-chat" type="button" onclick="openChatMenuDuringCall()">💬 ແຊັດ</button>
-          <button class="btn-ctrl btn-ctrl-swap" type="button" onclick="swapMainAndPip(event)">⇄ ສະຫຼັບ</button>
-          <button class="btn-ctrl btn-ctrl-end" type="button" onclick="hangUpCall()">ວາງສາຍ</button>
         </div>
       </div>
     </div>
@@ -823,6 +881,7 @@
         <button id="voiceBtn" class="btn-voice" type="button" onclick="toggleVoiceRecording()">ສຽງ</button>
         <button class="btn-loc" type="button" onclick="sendLocationMessage()">ໂລເຄຊັ່ນ</button>
         <button class="btn-like" type="button" onclick="sendLikeMessage()">👍 ໄລ</button>
+        <button class="btn-tool" type="button" onclick="document.getElementById('chatInput').focus()">ພິມ</button>
       </div>
 
       <input id="fileImageInput" type="file" accept="image/*" style="display:none" onchange="handleMediaFile(event, 'image')" />
@@ -842,7 +901,7 @@
     </div>
 
     <div id="chromeBottom" class="chrome-block">
-      <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາບັນທຶກ ID ຂອງທ່ານ</div>
+      <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາຜູກ ID ຂອງທ່ານ</div>
       <div id="tokenInfo" class="token-box">FCM Token: ກຳລັງລໍຖ້າ...</div>
     </div>
   </div>
@@ -862,6 +921,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261209full"></script>
+  <script src="app.js?v=20261209resp"></script>
 </body>
 </html>
