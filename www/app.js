@@ -1,5 +1,3 @@
-
-// 1. Cấu hình Firebase cho dự án vong-call-app (khớp với google-services.json)
 const firebaseConfig = {
   apiKey: "AIzaSyDi-GBx7mC5w6tp5VMB8Z-MuiPJQ9LHNLY",
   authDomain: "vong-call-app.firebaseapp.com",
@@ -9,8 +7,7 @@ const firebaseConfig = {
   appId: "1:337156556228:android:282655e6ae2aed81b31091"
 };
 
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
+const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
 
 const rtcConfig = {
   iceServers: [
@@ -19,214 +16,846 @@ const rtcConfig = {
   ]
 };
 
-let pc = null;
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const storage = firebase.storage ? firebase.storage() : null;
+
+let currentFcmToken = localStorage.getItem("vong_call_fcm_token") || "";
 let localStream = null;
-let remoteStream = null;
+let peerConnection = null;
 let currentRoomId = null;
-let unsubscribeRoom = null;
-let unsubscribeCandidates = null;
+let activePeerId = "";
+let callDocUnsub = null;
+let remoteCandidatesUnsub = null;
+let incomingCallsUnsub = null;
 
-const myIdInput = document.getElementById("myId");
-const roomIdInput = document.getElementById("roomId");
-const localVideo = document.getElementById("localVideo");
-const remoteVideo = document.getElementById("remoteVideo");
-const statusText = document.getElementById("statusText");
-
-// Tải ID đã lưu trước đó
-myIdInput.value = localStorage.getItem("vong_call_user_id") || "";
+let activeChatKey = null;
+let chatMessagesUnsub = null;
+let peerPresenceUnsub = null;
+let usersListUnsub = null;
+let typingTimeout = null;
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecordingVoice = false;
 
 function setStatus(msg) {
-  statusText.textContent = msg;
+  document.getElementById("statusText").textContent = msg;
   console.log("[VongCall]", msg);
 }
 
-// Lưu User ID (và chuẩn bị nơi lưu fcmToken khi có từ native)
-async function saveUserProfile(fcmToken = null) {
-  const userId = myIdInput.value.trim();
-  if (!userId) {
-    setStatus("Vui lòng nhập ID của bạn trước");
-    return;
-  }
-  localStorage.setItem("vong_call_user_id", userId);
+function updateClock() {
+  const now = new Date();
+  document.getElementById("liveClock").textContent = now.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  });
+}
+setInterval(updateClock, 1000);
+updateClock();
 
-  const payload = {
-    userId,
-    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-  };
-  if (fcmToken) {
-    payload.fcmToken = fcmToken;
-  }
+function enableScreenCaptureProtection() {
+  try {
+    if (window.AndroidSecure && typeof window.AndroidSecure.setSecureScreen === "function") {
+      window.AndroidSecure.setSecureScreen(true);
+    }
+  } catch (_) {}
 
-  await db.collection("users").doc(userId).set(payload, { merge: true });
-  setStatus(`Đã lưu người dùng "${userId}" lên Firestore`);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      document.body.classList.add("privacy-blur");
+    } else {
+      setTimeout(() => document.body.classList.remove("privacy-blur"), 180);
+    }
+  });
+
+  window.addEventListener("blur", () => document.body.classList.add("privacy-blur"));
+  window.addEventListener("focus", () => document.body.classList.remove("privacy-blur"));
+
+  window.addEventListener("keydown", (e) => {
+    if (
+      e.key === "PrintScreen" ||
+      (e.ctrlKey && e.shiftKey && ["I", "J", "C", "S"].includes(e.key.toUpperCase())) ||
+      (e.metaKey && e.shiftKey && ["3", "4", "5", "S"].includes(e.key.toUpperCase()))
+    ) {
+      document.body.classList.add("privacy-blur");
+      setStatus("ປ້ອງກັນການແຄັບ/ບັນທຶກໜ້າຈໍເປີດໃຊ້ງານຢູ່");
+      setTimeout(() => document.body.classList.remove("privacy-blur"), 1200);
+    }
+  });
+}
+enableScreenCaptureProtection();
+
+function switchMainTab(tab) {
+  const isCall = tab === "call";
+  document.getElementById("tabCall").classList.toggle("active", isCall);
+  document.getElementById("tabChat").classList.toggle("active", !isCall);
+  document.getElementById("callSection").style.display = isCall ? "block" : "none";
+  document.getElementById("chatMenuSection").style.display = isCall ? "none" : "flex";
+  document.getElementById("chatRoomSection").style.display = "flex";
 }
 
-// Hàm nhận FCM Token từ Native Android
-window.onNativeFcmToken = async function (token) {
+function setCallState(inCall) {
+  const badge = document.getElementById("callStateBadge");
+  if (inCall) {
+    badge.textContent = "ກຳລັງລົມສາຍ";
+    badge.style.background = "rgba(22, 163, 74, 0.22)";
+    badge.style.color = "#86efac";
+    badge.style.borderColor = "rgba(22, 163, 74, 0.45)";
+  } else {
+    badge.textContent = "ນອກສາຍ";
+    badge.style.background = "rgba(59, 130, 246, 0.18)";
+    badge.style.color = "#93c5fd";
+    badge.style.borderColor = "rgba(59, 130, 246, 0.35)";
+  }
+}
+
+function updateTokenDisplay(token) {
+  const el = document.getElementById("tokenInfo");
+  el.textContent = token ? `FCM Token: ${token.slice(0, 28)}...` : "FCM Token: ຍັງບໍ່ມີ token";
+}
+
+function getMyIdValue() {
+  return (document.getElementById("myId").value || localStorage.getItem("vong_call_my_id") || "").trim();
+}
+
+function getTargetIdValue() {
+  return (document.getElementById("targetId").value || "").trim();
+}
+
+function formatOfflineDuration(lastSeenMs) {
+  if (!lastSeenMs) return "ອອບລາຍ (ບໍ່ມີຂໍ້ມູນເວລາ)";
+  const diffMs = Math.max(0, Date.now() - Number(lastSeenMs));
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "ອອບລາຍ ບໍ່ຮອດ 1 ນາທີ";
+  if (mins < 60) return `ອອບລາຍ ${mins} ນາທີທີ່ຜ່ານມາ`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hours < 24) {
+    return remMins > 0
+      ? `ອອບລາຍ ${hours} ຊົ່ວໂມງ ${remMins} ນາທີ`
+      : `ອອບລາຍ ${hours} ຊົ່ວໂມງທີ່ຜ່ານມາ`;
+  }
+  const days = Math.floor(hours / 24);
+  return `ອອບລາຍ ${days} ມື້ທີ່ຜ່ານມາ`;
+}
+
+function listenUsersList() {
+  if (usersListUnsub) usersListUnsub();
+  usersListUnsub = db.collection("users").limit(50).onSnapshot((snap) => {
+    const myId = getMyIdValue();
+    const currentTarget = activePeerId || getTargetIdValue();
+    const listEl = document.getElementById("contactList");
+    const items = [];
+
+    snap.forEach((doc) => {
+      const u = doc.data();
+      const uid = String(u.userId || doc.id);
+      if (!uid || uid === myId) return;
+      const isOnline = Boolean(u.online) && (Date.now() - Number(u.lastSeen || 0) < 90000);
+      items.push({
+        uid,
+        isOnline,
+        lastSeen: u.lastSeen || u.updatedAt || 0
+      });
+    });
+
+    items.sort((a, b) => Number(b.isOnline) - Number(a.isOnline) || Number(b.lastSeen) - Number(a.lastSeen));
+
+    if (!items.length) {
+      listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີຜູ້ໃຊ້ອື່ນໃນລະບົບ</div>`;
+      return;
+    }
+
+    listEl.innerHTML = "";
+    items.forEach((item) => {
+      const div = document.createElement("div");
+      div.className = `contact-item ${item.uid === currentTarget ? "active" : ""}`;
+      div.onclick = () => selectPersonToChat(item.uid);
+      div.innerHTML = `
+        <div>
+          <div class="contact-name">ID: ${escapeHtml(item.uid)}</div>
+          <div class="presence-text ${item.isOnline ? "online-dot" : "offline-dot"}">
+            ${item.isOnline ? "● ອອນລາຍຢູ່" : "○ " + formatOfflineDuration(item.lastSeen)}
+          </div>
+        </div>
+        <span class="badge">${item.uid === currentTarget ? "ເລືອກແລ້ວ" : "ແຊັດ"}</span>
+      `;
+      listEl.appendChild(div);
+    });
+  });
+}
+
+function selectPersonToChat(peerId) {
+  activePeerId = peerId;
+  document.getElementById("targetId").value = peerId;
+  onIdentityChange();
+  setStatus(`ເລືອກແຊັດກັບ ID ${peerId} ແລ້ວ`);
+}
+
+function listenPeerPresence(peerId) {
+  if (peerPresenceUnsub) {
+    peerPresenceUnsub();
+    peerPresenceUnsub = null;
+  }
+
+  const titleEl = document.getElementById("chatPeerTitle");
+  const presEl = document.getElementById("chatPeerPresence");
+
+  if (!peerId) {
+    titleEl.textContent = "ຫ້ອງແຊັດ";
+    presEl.className = "presence-text offline-dot";
+    presEl.textContent = "ຍັງບໍ່ໄດ້ເລືອກຄົນແຊັດ";
+    return;
+  }
+
+  titleEl.textContent = `ຫ້ອງແຊັດ · ID ${peerId}`;
+  peerPresenceUnsub = db.collection("users").doc(peerId).onSnapshot((doc) => {
+    if (!doc.exists) {
+      presEl.className = "presence-text offline-dot";
+      presEl.textContent = "ອອບລາຍ";
+      return;
+    }
+    const d = doc.data();
+    const isOnline = Boolean(d.online) && (Date.now() - Number(d.lastSeen || 0) < 90000);
+    if (isOnline) {
+      presEl.className = "presence-text online-dot";
+      presEl.textContent = "● ອອນລາຍຢູ່";
+    } else {
+      presEl.className = "presence-text offline-dot";
+      presEl.textContent = "○ " + formatOfflineDuration(d.lastSeen || d.updatedAt);
+    }
+  });
+}
+
+function resolveChatKey() {
+  if (currentRoomId) return `call_${currentRoomId}`;
+  const myId = getMyIdValue();
+  const peerId = activePeerId || getTargetIdValue();
+  if (!myId || !peerId) return null;
+  const pair = [myId, peerId].sort();
+  return `direct_${pair[0]}_${pair[1]}`;
+}
+
+function onIdentityChange() {
+  const peerId = getTargetIdValue();
+  if (peerId) activePeerId = peerId;
+  listenPeerPresence(activePeerId);
+  syncChatChannel();
+  listenUsersList();
+}
+
+function syncChatChannel() {
+  const nextKey = resolveChatKey();
+  const peerId = activePeerId || getTargetIdValue();
+  listenPeerPresence(peerId);
+
+  if (nextKey === activeChatKey) return;
+  if (chatMessagesUnsub) {
+    chatMessagesUnsub();
+    chatMessagesUnsub = null;
+  }
+
+  activeChatKey = nextKey;
+  const listEl = document.getElementById("chatMessages");
+  const typingEl = document.getElementById("typingIndicator");
+  typingEl.textContent = "";
+
+  if (!activeChatKey) {
+    listEl.innerHTML = `<div class="chat-empty">ເລືອກຄົນໃນເມນູແຊັດ ຫຼື ປ້ອນ ID ປາຍທາງເພື່ອເລີ່ມແຊັດ</div>`;
+    return;
+  }
+
+  listEl.innerHTML = `<div class="chat-empty">ກຳລັງໂຫຼດຂໍ້ຄວາມ...</div>`;
+
+  chatMessagesUnsub = db.collection("chats")
+    .doc(activeChatKey)
+    .collection("messages")
+    .orderBy("createdAt", "asc")
+    .limitToLast(100)
+    .onSnapshot((snap) => {
+      const myId = getMyIdValue();
+      let latestTypingText = "";
+
+      if (snap.empty) {
+        listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີຂໍ້ຄວາມ — ສົ່ງຂໍ້ຄວາມ, ຮູບ, ສຽງ, ຫຼື ໂລເຄຊັ່ນໄດ້ເລີຍ</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      snap.forEach((doc) => {
+        const m = doc.data();
+        if (m.kind === "typing_ping") {
+          if (m.senderId !== myId && Date.now() - Number(m.createdAt || 0) < 3500) {
+            latestTypingText = `${m.senderId} ກຳລັງພິມ...`;
+          }
+          return;
+        }
+
+        const isMe = m.senderId === myId;
+        const div = document.createElement("div");
+        div.className = `msg ${isMe ? "me" : "other"}`;
+
+        const timeStr = m.createdAt
+          ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : "";
+
+        let bodyHtml = "";
+        if (m.kind === "like") {
+          bodyHtml = `<div class="msg-like">${escapeHtml(m.text || "👍")}</div>`;
+        } else if (m.kind === "sticker") {
+          bodyHtml = `<div class="msg-sticker">${escapeHtml(m.text || "😊")}</div>`;
+        } else if (m.kind === "image" && m.mediaUrl) {
+          bodyHtml = `<div>${escapeHtml(m.text || "ຮູບພາບ")}</div><img src="${escapeAttr(m.mediaUrl)}" alt="image" />`;
+        } else if (m.kind === "video" && m.mediaUrl) {
+          bodyHtml = `<div>${escapeHtml(m.text || "ວິດີໂອ")}</div><video src="${escapeAttr(m.mediaUrl)}" controls playsinline></video>`;
+        } else if (m.kind === "audio" && m.mediaUrl) {
+          bodyHtml = `<div>ຂໍ້ຄວາມສຽງ</div><audio src="${escapeAttr(m.mediaUrl)}" controls></audio>`;
+        } else if (m.kind === "location" && typeof m.lat === "number" && typeof m.lng === "number") {
+          const mapUrl = `https://maps.google.com/?q=${m.lat},${m.lng}`;
+          bodyHtml = `<div>📍 ໂລເຄຊັ່ນ: ${m.lat.toFixed(5)}, ${m.lng.toFixed(5)}</div><a href="${escapeAttr(mapUrl)}" target="_blank" style="color:#fde047;font-size:0.8rem;">ເປີດແຜນທີ່</a>`;
+        } else if (m.kind === "file") {
+          bodyHtml = m.mediaUrl
+            ? `<a href="${escapeAttr(m.mediaUrl)}" download="${escapeAttr(m.fileName || "file")}" style="color:#fff;text-decoration:underline;">📎 ${escapeHtml(m.fileName || "ໄຟລ໌")}</a>`
+            : `<div>📎 ${escapeHtml(m.fileName || "ໄຟລ໌")} (${escapeHtml(m.text || "")})</div>`;
+        } else {
+          bodyHtml = `<div>${escapeHtml(m.text || "")}</div>`;
+        }
+
+        div.innerHTML = `
+          <div class="msg-meta">${isMe ? "ຂ້ອຍ" : escapeHtml(m.senderId || "ປາຍທາງ")} · ${timeStr}</div>
+          ${bodyHtml}
+        `;
+        listEl.appendChild(div);
+      });
+
+      typingEl.textContent = latestTypingText;
+      listEl.scrollTop = listEl.scrollHeight;
+    });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function escapeAttr(str) {
+  return String(str).replace(/"/g, "&quot;");
+}
+
+async function notifyTyping() {
+  const myId = getMyIdValue();
+  const peerId = activePeerId || getTargetIdValue();
+  syncChatChannel();
+  if (!activeChatKey || !myId || !peerId) return;
+
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => {}, 1500);
+
+  await db.collection("chats")
+    .doc(activeChatKey)
+    .collection("messages")
+    .add({
+      kind: "typing_ping",
+      senderId: myId,
+      receiverId: peerId,
+      createdAt: Date.now()
+    }).catch(() => {});
+}
+
+async function writeMessage(payload) {
+  const myId = getMyIdValue();
+  const peerId = activePeerId || getTargetIdValue();
+  if (!myId) {
+    setStatus("ກະລຸນາປ້ອນ ແລະ ບັນທຶກ ID ຂອງທ່ານກ່ອນ");
+    return false;
+  }
+  if (!currentRoomId && !peerId) {
+    setStatus("ກະລຸນາເລືອກຄົນໃນເມນູແຊັດ ຫຼື ປ້ອນ ID ປາຍທາງກ່ອນ");
+    return false;
+  }
+  syncChatChannel();
+  if (!activeChatKey) return false;
+
+  await db.collection("chats")
+    .doc(activeChatKey)
+    .collection("messages")
+    .add({
+      senderId: myId,
+      receiverId: peerId || "",
+      roomId: currentRoomId || "",
+      createdAt: Date.now(),
+      ...payload
+    });
+  return true;
+}
+
+async function sendTextMessage() {
+  const inputEl = document.getElementById("chatInput");
+  const text = inputEl.value.trim();
+  if (!text) return;
+  inputEl.value = "";
+  await writeMessage({ kind: "text", text });
+}
+
+async function sendLikeMessage() {
+  await writeMessage({ kind: "like", text: "👍" });
+}
+
+async function sendSticker(emoji) {
+  await writeMessage({ kind: "sticker", text: emoji });
+}
+
+async function sendLocationMessage() {
+  if (!navigator.geolocation) {
+    setStatus("ອຸປະກອນບໍ່ຮອງຮັບ GPS");
+    return;
+  }
+  setStatus("ກຳລັງດຶງໂລເຄຊັ່ນ...");
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    await writeMessage({
+      kind: "location",
+      lat: pos.coords.latitude,
+      lng: pos.coords.longitude
+    });
+    setStatus("ສົ່ງໂລເຄຊັ່ນແລ້ວ");
+  }, (err) => {
+    setStatus(`ດຶງໂລເຄຊັ່ນບໍ່ໄດ້: ${err.message}`);
+  }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+async function uploadBlobOrFile(blobOrFile, folder, fileName) {
+  if (storage) {
+    const ref = storage.ref(`chat_media/${folder}/${Date.now()}_${fileName}`);
+    await ref.put(blobOrFile);
+    return await ref.getDownloadURL();
+  }
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blobOrFile);
+  });
+}
+
+async function handleMediaFile(event, kind) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+
+  if (!storage && file.size > 650 * 1024) {
+    setStatus("ໄຟລ໌ໃຫຍ່ເກີນໄປສຳລັບໂໝດບໍ່ມີ Storage (ແນະນຳ < 650KB ຫຼື ເປີດ Firebase Storage)");
+    return;
+  }
+
+  setStatus(`ກຳລັງອັບໂຫຼດ ${file.name}...`);
+  try {
+    const url = await uploadBlobOrFile(file, kind, file.name);
+    await writeMessage({
+      kind,
+      fileName: file.name,
+      text: file.name,
+      mediaUrl: url
+    });
+    setStatus(`ສົ່ງ ${file.name} ສຳເລັດແລ້ວ`);
+  } catch (err) {
+    setStatus(`ອັບໂຫຼດບໍ່ສຳເລັດ: ${err.message}`);
+  }
+}
+
+async function toggleVoiceRecording() {
+  const btn = document.getElementById("voiceBtn");
+  if (!isRecordingVoice) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunks.push(e.data);
+      };
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunks, { type: "audio/webm" });
+        setStatus("ກຳລັງສົ່ງຂໍ້ຄວາມສຽງ...");
+        try {
+          const url = await uploadBlobOrFile(blob, "audio", "voice.webm");
+          await writeMessage({
+            kind: "audio",
+            fileName: "voice.webm",
+            mediaUrl: url
+          });
+          setStatus("ສົ່ງຂໍ້ຄວາມສຽງແລ້ວ");
+        } catch (err) {
+          setStatus(`ສົ່ງສຽງບໍ່ສຳເລັດ: ${err.message}`);
+        }
+      };
+      mediaRecorder.start();
+      isRecordingVoice = true;
+      btn.textContent = "ຢຸດສົ່ງ";
+      btn.classList.add("recording");
+      setStatus("ກຳລັງບັນທຶກສຽງ... ກົດ 'ຢຸດສົ່ງ' ເພື່ອສົ່ງ");
+    } catch (err) {
+      setStatus(`ເປີດໄມບັນທຶກສຽງບໍ່ໄດ້: ${err.message}`);
+    }
+  } else {
+    isRecordingVoice = false;
+    btn.textContent = "ສຽງ";
+    btn.classList.remove("recording");
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+    }
+  }
+}
+
+window.onNativeFcmToken = function (token) {
   if (!token) return;
+  currentFcmToken = token;
   localStorage.setItem("vong_call_fcm_token", token);
-  if (myIdInput.value.trim()) {
-    await saveUserProfile(token);
+  updateTokenDisplay(token);
+
+  const myId = getMyIdValue();
+  if (myId) {
+    saveUserToFirestore(myId, token);
   }
 };
 
-async function initMedia() {
+async function saveUserToFirestore(myId, token, isOnline = true) {
+  const payload = {
+    userId: myId,
+    online: Boolean(isOnline),
+    lastSeen: Date.now(),
+    updatedAt: Date.now()
+  };
+  if (token) {
+    payload.fcmToken = token;
+  }
+  await db.collection("users").doc(myId).set(payload, { merge: true });
+}
+
+setInterval(() => {
+  const myId = getMyIdValue();
+  if (myId && !document.hidden) {
+    saveUserToFirestore(myId, currentFcmToken, true).catch(() => {});
+  }
+}, 30000);
+
+window.addEventListener("beforeunload", () => {
+  const myId = getMyIdValue();
+  if (myId) {
+    db.collection("users").doc(myId).set({
+      online: false,
+      lastSeen: Date.now()
+    }, { merge: true }).catch(() => {});
+  }
+});
+
+async function saveMyId() {
+  const myId = document.getElementById("myId").value.trim();
+  if (!myId) {
+    setStatus("ກະລຸນາປ້ອນ ID ຂອງທ່ານກ່ອນ");
+    return;
+  }
+  localStorage.setItem("vong_call_my_id", myId);
+  const token = currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "";
+  await saveUserToFirestore(myId, token, true);
+  listenForIncomingCalls(myId);
+  listenUsersList();
+  syncChatChannel();
+  setStatus(`ບັນທຶກ ID "${myId}" ສຳເລັດແລ້ວ (ອອນລາຍພ້ອມໂທ ແລະ ແຊັດ)`);
+}
+
+function listenForIncomingCalls(myId) {
+  if (incomingCallsUnsub) incomingCallsUnsub();
+  incomingCallsUnsub = db.collection("calls")
+    .where("targetId", "==", myId)
+    .where("status", "==", "ringing")
+    .onSnapshot((snapshot) => {
+      snapshot.docChanges().forEach((change) => {
+        if (change.type === "added") {
+          const callData = change.doc.data();
+          const roomId = callData.roomId;
+          const callerId = callData.callerId || "ບໍ່ຮູ້ຊື່";
+          if (roomId && roomId !== currentRoomId) {
+            const accept = confirm(`ມີສາຍໂທເຂົ້າຈາກ ID: ${callerId}\nຕ້ອງການຮັບສາຍບໍ່?`);
+            if (accept) {
+              joinCallByRoomId(roomId);
+            } else {
+              db.collection("calls").doc(roomId).update({ status: "rejected" }).catch(() => {});
+            }
+          }
+        }
+      });
+    });
+}
+
+async function ensureLocalMedia() {
   if (localStream) return localStream;
   localStream = await navigator.mediaDevices.getUserMedia({
-    audio: true,
-    video: true // Đổi thành false nếu chỉ muốn gọi thoại
+    video: true,
+    audio: true
   });
-  localVideo.srcObject = localStream;
+  document.getElementById("localVideo").srcObject = localStream;
   return localStream;
 }
 
-function createPeerConnection(roomRef, role) {
-  remoteStream = new MediaStream();
-  remoteVideo.srcObject = remoteStream;
-
-  const peer = new RTCPeerConnection(rtcConfig);
-
-  localStream.getTracks().forEach((track) => {
-    peer.addTrack(track, localStream);
-  });
-
-  peer.ontrack = (event) => {
-    event.streams[0].getTracks().forEach((track) => {
-      remoteStream.addTrack(track);
-    });
-  };
-
-  const candidatesCollection = roomRef.collection(
-    role === "caller" ? "callerCandidates" : "calleeCandidates"
-  );
-  const remoteCandidatesCollection = roomRef.collection(
-    role === "caller" ? "calleeCandidates" : "callerCandidates"
-  );
-
-  peer.onicecandidate = async (event) => {
-    if (event.candidate) {
-      await candidatesCollection.add(event.candidate.toJSON());
-    }
-  };
-
-  peer.onconnectionstatechange = () => {
-    setStatus(`Trạng thái kết nối: ${peer.connectionState}`);
-  };
-
-  unsubscribeCandidates = remoteCandidatesCollection.onSnapshot((snapshot) => {
-    snapshot.docChanges().forEach(async (change) => {
-      if (change.type === "added") {
-        const candidate = new RTCIceCandidate(change.doc.data());
-        await peer.addIceCandidate(candidate);
-      }
-    });
-  });
-
-  return peer;
-}
-
-// Gọi đi (tạo Offer)
-async function startCall() {
-  const roomId = roomIdInput.value.trim() || `room_${Date.now()}`;
-  roomIdInput.value = roomId;
-  currentRoomId = roomId;
-
-  setStatus("Đang bật camera/microphone...");
-  await initMedia();
-
-  const roomRef = db.collection("calls").doc(roomId);
-  await roomRef.set({
-    callerId: myIdInput.value.trim() || "anonymous",
-    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-    status: "calling"
-  });
-
-  pc = createPeerConnection(roomRef, "caller");
-
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
-
-  await roomRef.update({
-    offer: { type: offer.type, sdp: offer.sdp }
-  });
-
-  setStatus(`Đã tạo phòng "${roomId}" — đang chờ bên kia vào...`);
-
-  unsubscribeRoom = roomRef.onSnapshot(async (snap) => {
-    const data = snap.data();
-    if (!data) return;
-
-    if (data.answer && !pc.currentRemoteDescription) {
-      const answerDesc = new RTCSessionDescription(data.answer);
-      await pc.setRemoteDescription(answerDesc);
-      setStatus("Bên kia đã trả lời — đang kết nối cuộc gọi...");
-    }
-  });
-}
-
-// Nghe/tham gia cuộc gọi (tạo Answer)
-async function joinCall() {
-  const roomId = roomIdInput.value.trim();
-  if (!roomId) {
-    setStatus("Vui lòng nhập mã phòng gọi (Call ID) trước");
-    return;
+function createPeerConnection(roomId, isCaller) {
+  if (peerConnection) {
+    peerConnection.close();
   }
-  currentRoomId = roomId;
-
-  const roomRef = db.collection("calls").doc(roomId);
-  const snap = await roomRef.get();
-  if (!snap.exists || !snap.data().offer) {
-    setStatus("Không tìm thấy phòng gọi hoặc chưa có Offer");
-    return;
-  }
-
-  setStatus("Đang bật camera/microphone...");
-  await initMedia();
-
-  pc = createPeerConnection(roomRef, "callee");
-
-  const offerDesc = new RTCSessionDescription(snap.data().offer);
-  await pc.setRemoteDescription(offerDesc);
-
-  const answer = await pc.createAnswer();
-  await pc.setLocalDescription(answer);
-
-  await roomRef.update({
-    answer: { type: answer.type, sdp: answer.sdp },
-    calleeId: myIdInput.value.trim() || "anonymous",
-    status: "connected"
-  });
-
-  setStatus(`Đã tham gia phòng "${roomId}"`);
-}
-
-// Cúp máy và dọn dẹp luồng media
-async function hangup() {
-  if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
-  if (unsubscribeCandidates) { unsubscribeCandidates(); unsubscribeCandidates = null; }
-
-  if (pc) {
-    pc.close();
-    pc = null;
-  }
+  const pc = new RTCPeerConnection(rtcConfig);
 
   if (localStream) {
-    localStream.getTracks().forEach((t) => t.stop());
-    localStream = null;
+    localStream.getTracks().forEach((track) => {
+      pc.addTrack(track, localStream);
+    });
   }
 
-  localVideo.srcObject = null;
-  remoteVideo.srcObject = null;
+  pc.ontrack = (event) => {
+    const remoteVideo = document.getElementById("remoteVideo");
+    if (event.streams && event.streams[0]) {
+      remoteVideo.srcObject = event.streams[0];
+    }
+  };
 
-  if (currentRoomId) {
-    await db.collection("calls").doc(currentRoomId).update({ status: "ended" }).catch(() => {});
-    currentRoomId = null;
-  }
+  const localCandidatesCol = db.collection("calls").doc(roomId)
+    .collection(isCaller ? "callerCandidates" : "calleeCandidates");
 
-  setStatus("Đã kết thúc cuộc gọi");
+  pc.onicecandidate = (event) => {
+    if (event.candidate) {
+      localCandidatesCol.add(event.candidate.toJSON()).catch((e) => console.error(e));
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    setStatus(`ສະຖານະການເຊື່ອມຕໍ່ WebRTC: ${pc.connectionState}`);
+    if (pc.connectionState === "connected") {
+      setCallState(true);
+    } else if (["disconnected", "failed", "closed"].includes(pc.connectionState)) {
+      setCallState(false);
+    }
+  };
+
+  peerConnection = pc;
+  return pc;
 }
 
-document.getElementById("saveUserBtn").addEventListener("click", () => saveUserProfile());
-document.getElementById("startCallBtn").addEventListener("click", startCall);
-document.getElementById("joinCallBtn").addEventListener("click", joinCall);
-document.getElementById("hangupBtn").addEventListener("click", hangup);
+async function startDirectCall() {
+  try {
+    const callerId = getMyIdValue();
+    const targetId = getTargetIdValue();
+
+    if (!callerId) {
+      setStatus("ກະລຸນາປ້ອນ ແລະ ບັນທຶກ ID ຂອງທ່ານກ່ອນ");
+      return;
+    }
+    if (!targetId) {
+      setStatus("ກະລຸນາປ້ອນ ID ປາຍທາງທີ່ຢາກໂທຫາ");
+      return;
+    }
+
+    activePeerId = targetId;
+    localStorage.setItem("vong_call_my_id", callerId);
+    await saveUserToFirestore(callerId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
+
+    const targetDoc = await db.collection("users").doc(targetId).get();
+    if (!targetDoc.exists) {
+      setStatus(`ບໍ່ພົບຜູ້ໃຊ້ ID "${targetId}" ໃນລະບົບ`);
+      return;
+    }
+
+    const roomId = `call_${callerId}_${targetId}_${Date.now()}`;
+    currentRoomId = roomId;
+    setCallState(true);
+    syncChatChannel();
+
+    setStatus(`ກຳລັງເປີດກ້ອງ/ໄມ ແລະ ໂທຫາ ID ${targetId}...`);
+    await ensureLocalMedia();
+
+    const pc = createPeerConnection(roomId, true);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+
+    const callRef = db.collection("calls").doc(roomId);
+    await callRef.set({
+      roomId,
+      callerId,
+      callerName: callerId,
+      targetId,
+      status: "ringing",
+      offer: { type: offer.type, sdp: offer.sdp },
+      createdAt: Date.now()
+    });
+
+    callDocUnsub = callRef.onSnapshot(async (snap) => {
+      if (!snap.exists) return;
+      const data = snap.data();
+      if (data.answer && !pc.currentRemoteDescription) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        setCallState(true);
+        setStatus(`ເຊື່ອມຕໍ່ສາຍກັບ ID ${targetId} ແລ້ວ`);
+      }
+      if (data.status === "rejected") {
+        setStatus(`ID ${targetId} ປະຕິເສດສາຍ`);
+        cleanupPeerOnly();
+      } else if (data.status === "ended") {
+        setStatus("ສາຍຖືກວາງແລ້ວ");
+        cleanupPeerOnly();
+      }
+    });
+
+    remoteCandidatesUnsub = callRef.collection("calleeCandidates").onSnapshot((snap) => {
+      snap.docChanges().forEach(async (change) => {
+        if (change.type === "added") {
+          await pc.addIceCandidate(new RTCIceCandidate(change.doc.data()));
+        }
+      });
+    });
+
+    const resp = await fetch(NODE_FCM_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetUserId: targetId,
+        callerId,
+        callerName: callerId,
+        roomId
+      })
+    });
+
+    const result = await resp.json();
+    if (!resp.ok || !result.ok) {
+      setStatus(`ສ້າງສາຍແລ້ວ ແຕ່ສົ່ງ FCM ບໍ່ສຳເລັດ: ${result.error || resp.status}`);
+    } else {
+      setStatus(`ກຳລັງໂທຫາ ID ${targetId} (ສົ່ງ FCM ປຸກແລ້ວ)...`);
+    }
+  } catch (err) {
+    console.error(err);
+    setStatus(`ເກີດຂໍ້ຜິດພາດຕອນໂທອອກ: ${err.message}`);
+  }
+}
+
+async function joinCallByRoomId(roomId) {
+  try {
+    if (!roomId) return;
+    currentRoomId = roomId;
+    setCallState(true);
+
+    setStatus(`ກຳລັງເຂົ້າສາຍຫ້ອງ ${roomId}...`);
+    await ensureLocalMedia();
+
+    const callRef = db.collection("calls").doc(roomId);
+    const snap = await callRef.get();
+
+    if (!snap.exists || !snap.data().offer) {
+      setStatus("ບໍ່ພົບຂໍ້ມູນສາຍໂທໃນລະບົບ");
+      return;
+    }
+
+    const callData = snap.data();
+    if (callData.callerId) {
+      activePeerId = callData.callerId;
+      const targetInput = document.getElementById("targetId");
+      if (targetInput && !targetInput.value.trim()) {
+        targetInput.value = callData.callerId;
+      }
+    }
+    syncChatChannel();
+
+    const pc = createPeerConnection(roomId, false);
+
+    await pc.setRemoteDescription(new RTCSessionDescription(callData.offer));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+
+    await callRef.update({
+      status: "accepted",
+      answer: { type: answer.type, sdp: answer.sdp },
+      answeredAt: Date.now()
+    });
+
+    remoteCandidatesUnsub = callRef.collection("callerCandidates").onSnapshot((snapCand) => {
+      snapCand.docChanges().forEach(async (change) => {
+        if (change.type === "added") {
+          await pc.addIceCandidate(new RTCIceCandidate(change.doc.data()));
+        }
+      });
+    });
+
+    callDocUnsub = callRef.onSnapshot((docSnap) => {
+      if (!docSnap.exists) return;
+      const st = docSnap.data().status;
+      if (st === "ended") {
+        setStatus("ຝ່າຍກົງຂ້າມວາງສາຍແລ້ວ");
+        cleanupPeerOnly();
+      }
+    });
+
+    setStatus("ຮັບສາຍສຳເລັດ — ກຳລັງເຊື່ອມຕໍ່ສຽງ/ພາບ");
+  } catch (err) {
+    console.error(err);
+    setStatus(`ເກີດຂໍ້ຜິດພາດຕອນຮັບສາຍ: ${err.message}`);
+  }
+}
+
+function manualJoinCurrentInput() {
+  const val = getTargetIdValue();
+  if (!val) {
+    setStatus("ກະລຸນາປ້ອນ roomId ຫຼື ຮັບຜ່ານການແຈ້ງເຕືອນ");
+    return;
+  }
+  joinCallByRoomId(val);
+}
+
+function cleanupPeerOnly() {
+  if (callDocUnsub) { callDocUnsub(); callDocUnsub = null; }
+  if (remoteCandidatesUnsub) { remoteCandidatesUnsub(); remoteCandidatesUnsub = null; }
+  if (peerConnection) {
+    peerConnection.close();
+    peerConnection = null;
+  }
+  const remoteVideo = document.getElementById("remoteVideo");
+  if (remoteVideo) remoteVideo.srcObject = null;
+  currentRoomId = null;
+  setCallState(false);
+  syncChatChannel();
+}
+
+async function hangUpCall() {
+  if (currentRoomId) {
+    await db.collection("calls").doc(currentRoomId).update({
+      status: "ended",
+      endedAt: Date.now()
+    }).catch(() => {});
+  }
+  cleanupPeerOnly();
+  setStatus("ວາງສາຍແລ້ວ — ຍັງສາມາດສົ່ງແຊັດຕໍ່ໄດ້");
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  const savedToken = localStorage.getItem("vong_call_fcm_token") || "";
+  currentFcmToken = savedToken;
+  updateTokenDisplay(savedToken);
+
+  const savedId = localStorage.getItem("vong_call_my_id") || "";
+  if (savedId) {
+    document.getElementById("myId").value = savedId;
+    saveUserToFirestore(savedId, savedToken, true).catch(() => {});
+    listenForIncomingCalls(savedId);
+  }
+
+  listenUsersList();
+  syncChatChannel();
+
+  const params = new URLSearchParams(window.location.search);
+  const incomingRoom = params.get("incoming_room_id");
+  const autoJoin = params.get("auto_join_call") === "1";
+
+  if (incomingRoom && autoJoin) {
+    setTimeout(() => {
+      joinCallByRoomId(incomingRoom);
+    }, 600);
+  }
+});
