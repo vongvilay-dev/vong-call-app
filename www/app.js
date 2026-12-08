@@ -317,7 +317,8 @@ async function stopScreenShare(restoreCamera = true) {
     const localVideoEl = document.getElementById("localVideo");
     if (localVideoEl) localVideoEl.srcObject = localStream;
   }
-  refreshInCallControlsUI(true);
+  renderVideoStageLayout();
+  refreshInCallControlsUI(Boolean(currentRoomId));
 }
 
 async function toggleScreenShare() {
@@ -362,6 +363,7 @@ async function toggleScreenShare() {
       shareBtn.textContent = "⏹ ຢຸດແຊຣ໌";
       shareBtn.classList.add("active-state");
     }
+    renderVideoStageLayout();
     setStatus("ກຳລັງແຊຣ໌ໜ້າຈໍຢູ່");
 
     screenTrack.onended = () => {
@@ -777,7 +779,7 @@ function renderCallLogs() {
 
   if (!items.length) {
     const labelMap = {
-      incoming: "ຍັງບໍ່ມີສາຍໂທເຂົ້າ",
+      incoming: "ຍັງບໍ່ມີປະຫວັດສາຍໂທເຂົ້າ",
       missed: "ຍັງບໍ່ມີສາຍບໍ່ໄດ້ຮັບ",
       outgoing: "ຍັງບໍ່ມີປະຫວັດໂທອອກ"
     };
@@ -992,7 +994,6 @@ function refreshInCallControlsUI(showBar) {
     preActions.style.display = shouldShowControls ? "none" : "flex";
   }
 
-  // ຕອນຍັງບໍ່ທັນເຊື່ອມຕໍ່ສາຍ (ກຳລັງໂທອອກ) ປຸ່ມແຊຣ໌ຈໍ / ຍົກມື / ແຊັດ ຍັງໃຊ້ໄດ້ ຫຼື ຈະເນັ້ນ 3 ປຸ່ມຫຼັກກໍໄດ້
   const handBtn = document.getElementById("raiseHandBtn");
   if (handBtn) {
     handBtn.textContent = isHandRaised ? "✋ ລົງມື" : "✋ ຍົກມື";
@@ -1022,6 +1023,7 @@ function refreshInCallControlsUI(showBar) {
 
   const shareBtn = document.getElementById("shareScreenBtn");
   if (shareBtn) {
+    shareBtn.style.display = "block";
     shareBtn.textContent = isSharingScreen ? "⏹ ຢຸດແຊຣ໌" : "🖥 ແຊຣ໌ຈໍ";
     shareBtn.classList.toggle("active-state", isSharingScreen);
   }
@@ -1030,6 +1032,7 @@ function refreshInCallControlsUI(showBar) {
 function updateRemoteHandUI(raised, peerId) {
   const badge = document.getElementById("remoteHandBadge");
   const banner = document.getElementById("peerHandBanner");
+  if (!badge || !banner) return;
   badge.style.display = raised ? "inline-block" : "none";
   if (raised) {
     banner.style.display = "block";
@@ -1276,19 +1279,23 @@ function listenPeerPresence(peerId) {
 
   if (!peerId) {
     renderAvatarElement(document.getElementById("chatHeaderAvatar"), "", "U");
-    titleEl.textContent = "ຫ້ອງແຊັດ";
-    presEl.className = "presence-text offline-dot";
-    presEl.textContent = "ຍັງບໍ່ໄດ້ເລືອກຄົນ/ກຸ່ມ";
+    if (titleEl) titleEl.textContent = "ຫ້ອງແຊັດ";
+    if (presEl) {
+      presEl.className = "presence-text offline-dot";
+      presEl.textContent = "ຍັງບໍ່ໄດ້ເລືອກຄົນ/ກຸ່ມ";
+    }
     return;
   }
 
-  titleEl.textContent = `ຫ້ອງແຊັດ · ID ${peerId}`;
+  if (titleEl) titleEl.textContent = `ຫ້ອງແຊັດ · ID ${peerId}`;
   renderAvatarElement(document.getElementById("chatHeaderAvatar"), peerAvatarCache[peerId] || "", peerId);
 
   peerPresenceUnsub = db.collection("users").doc(peerId).onSnapshot((doc) => {
     if (!doc.exists) {
-      presEl.className = "presence-text offline-dot";
-      presEl.textContent = "ອອບລາຍ";
+      if (presEl) {
+        presEl.className = "presence-text offline-dot";
+        presEl.textContent = "ອອບລາຍ";
+      }
       return;
     }
     const d = doc.data();
@@ -1297,12 +1304,14 @@ function listenPeerPresence(peerId) {
     renderAvatarElement(document.getElementById("chatHeaderAvatar"), photoUrl, peerId);
 
     const isOnline = Boolean(d.online) && (Date.now() - Number(d.lastSeen || 0) < 90000);
-    if (isOnline) {
-      presEl.className = "presence-text online-dot";
-      presEl.textContent = "● ອອນລາຍຢູ່";
-    } else {
-      presEl.className = "presence-text offline-dot";
-      presEl.textContent = "○ " + formatOfflineDuration(d.lastSeen || d.updatedAt);
+    if (presEl) {
+      if (isOnline) {
+        presEl.className = "presence-text online-dot";
+        presEl.textContent = "● ອອນລາຍຢູ່";
+      } else {
+        presEl.className = "presence-text offline-dot";
+        presEl.textContent = "○ " + formatOfflineDuration(d.lastSeen || d.updatedAt);
+      }
     }
   });
 }
@@ -1377,14 +1386,14 @@ function syncChatChannel() {
   activeChatKey = nextKey;
   const listEl = document.getElementById("chatMessages");
   const typingEl = document.getElementById("typingIndicator");
-  typingEl.textContent = "";
+  if (typingEl) typingEl.textContent = "";
 
   if (!activeChatKey) {
-    listEl.innerHTML = `<div class="chat-empty">ເລືອກເພື່ອນ ຫຼື ກຸ່ມແຊັດເພື່ອເລີ່ມສົນທະນາ</div>`;
+    if (listEl) listEl.innerHTML = `<div class="chat-empty">ເລືອກເພື່ອນ ຫຼື ກຸ່ມແຊັດເພື່ອເລີ່ມສົນທະນາ</div>`;
     return;
   }
 
-  listEl.innerHTML = `<div class="chat-empty">ກຳລັງໂຫຼດຂໍ້ຄວາມ...</div>`;
+  if (listEl) listEl.innerHTML = `<div class="chat-empty">ກຳລັງໂຫຼດຂໍ້ຄວາມ...</div>`;
 
   chatMessagesUnsub = db.collection("chats")
     .doc(activeChatKey)
@@ -1395,6 +1404,8 @@ function syncChatChannel() {
       const myId = getMyIdValue();
       let latestTypingText = "";
       let hasUnreadFromPeer = false;
+
+      if (!listEl) return;
 
       if (snap.empty) {
         listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີຂໍ້ຄວາມ — ສົ່ງຂໍ້ຄວາມ, ຮູບ, ຖ່າຍຮູບ, ສຽງ, ຫຼື ໂລເຄຊັ່ນໄດ້ເລີຍ</div>`;
@@ -1472,7 +1483,7 @@ function syncChatChannel() {
         listEl.appendChild(rowDiv);
       });
 
-      typingEl.textContent = latestTypingText;
+      if (typingEl) typingEl.textContent = latestTypingText;
       listEl.scrollTop = listEl.scrollHeight;
 
       if (hasUnreadFromPeer) {
@@ -1547,7 +1558,7 @@ async function writeMessage(payload) {
 
 async function sendTextMessage() {
   const inputEl = document.getElementById("chatInput");
-  const text = inputEl.value.trim();
+  const text = (inputEl?.value || "").trim();
   if (!text) return;
   inputEl.value = "";
   await writeMessage({ kind: "text", text });
@@ -1600,7 +1611,7 @@ async function startPhotoCameraStream() {
     video: { facingMode: photoCamFacing },
     audio: false
   });
-  videoEl.srcObject = photoCamStream;
+  if (videoEl) videoEl.srcObject = photoCamStream;
 }
 
 function stopPhotoCameraStream() {
@@ -1619,7 +1630,8 @@ async function openCameraModal() {
   }
 
   try {
-    document.getElementById("cameraModal").style.display = "flex";
+    const modal = document.getElementById("cameraModal");
+    if (modal) modal.style.display = "flex";
     await startPhotoCameraStream();
   } catch (err) {
     closeCameraModal();
@@ -1638,13 +1650,14 @@ async function switchCameraFacing() {
 
 function closeCameraModal() {
   stopPhotoCameraStream();
-  document.getElementById("cameraModal").style.display = "none";
+  const modal = document.getElementById("cameraModal");
+  if (modal) modal.style.display = "none";
 }
 
 async function captureAndSendPhoto() {
   const videoEl = document.getElementById("photoCamVideo");
   const canvas = document.getElementById("photoCamCanvas");
-  if (!videoEl.videoWidth || !videoEl.videoHeight) {
+  if (!videoEl || !canvas || !videoEl.videoWidth || !videoEl.videoHeight) {
     setStatus("ກ້ອງຍັງບໍ່ພ້ອມ");
     return;
   }
@@ -1730,16 +1743,20 @@ async function toggleVoiceRecording() {
       };
       mediaRecorder.start();
       isRecordingVoice = true;
-      btn.textContent = "ຢຸດສົ່ງ";
-      btn.classList.add("recording");
+      if (btn) {
+        btn.textContent = "ຢຸດສົ່ງ";
+        btn.classList.add("recording");
+      }
       setStatus("ກຳລັງບັນທຶກສຽງ... ກົດ 'ຢຸດສົ່ງ' ເພື່ອສົ່ງ");
     } catch (err) {
       setStatus(`ເປີດໄມບັນທຶກສຽງບໍ່ໄດ້: ${err.message}`);
     }
   } else {
     isRecordingVoice = false;
-    btn.textContent = "ສຽງ";
-    btn.classList.remove("recording");
+    if (btn) {
+      btn.textContent = "ສຽງ";
+      btn.classList.remove("recording");
+    }
     if (mediaRecorder && mediaRecorder.state !== "inactive") {
       mediaRecorder.stop();
     }
@@ -1889,13 +1906,25 @@ async function ensureLocalMedia() {
     lv.play().catch(() => {});
   }
   return localStream;
+}
 
+function createPeerConnection(roomId, isCaller) {
+  if (peerConnection) {
+    peerConnection.close();
+  }
+  const pc = new RTCPeerConnection(rtcConfig);
+
+  if (localStream) {
+    localStream.getTracks().forEach((track) => {
+      pc.addTrack(track, localStream);
+    });
   }
 
   pc.ontrack = (event) => {
     const remoteVideo = document.getElementById("remoteVideo");
-    if (event.streams && event.streams[0]) {
+    if (remoteVideo && event.streams && event.streams[0]) {
       remoteVideo.srcObject = event.streams[0];
+      remoteVideo.play().catch(() => {});
     }
   };
 
@@ -2133,33 +2162,6 @@ async function hangUpCall() {
   setStatus("ວາງສາຍແລ້ວ");
 }
 
-window.addEventListener("DOMContentLoaded", () => {
-  applyAppTheme(localStorage.getItem(THEME_STORAGE_KEY) || "dark");
-  syncMyAvatarUI();
-
-  const savedToken = localStorage.getItem("vong_call_fcm_token") || "";
-  currentFcmToken = savedToken;
-  updateTokenDisplay(savedToken);
-
-  warmupFcmServer();
-  setCallState(false, false);
-  switchMainTab("call");
-  renderCallLogs();
-  renderFriendsList();
-  renderGroupMemberChips();
-  initSingleIdDeviceLock();
-
-  const params = new URLSearchParams(window.location.search);
-  const incomingRoom = params.get("incoming_room_id");
-  const autoJoin = params.get("auto_join_call") === "1";
-
-  if (incomingRoom && autoJoin) {
-    setTimeout(() => {
-      joinCallByRoomId(incomingRoom);
-    }, 600);
-  }
-  
-});
 const FOOTER_INFO_PAGES = {
   about: {
     title: "ກ່ຽວກັບເຮົາ · Vong Call",
@@ -2213,24 +2215,30 @@ function closeInfoModal() {
   const modalEl = document.getElementById("infoModal");
   if (modalEl) modalEl.style.display = "none";
 }
-}
-const supportsScreenShare = Boolean(
-    navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function"
-  );
-  const shareBtn = document.getElementById("shareScreenBtn");
-  if (shareBtn) {
-    shareBtn.style.display = supportsScreenShare ? "inline-block" : "none";
-    shareBtn.textContent = isSharingScreen ? "⏹ ຢຸດແຊຣ໌" : "🖥 ແຊຣ໌ຈໍ";
-    shareBtn.classList.toggle("active-state", isSharingScreen);
-  }
 
-function createPeerConnection(roomId, isCaller) {
-  if (peerConnection) {
-    peerConnection.close();
-  }
-  const pc = new RTCPeerConnection(rtcConfig);
+window.addEventListener("DOMContentLoaded", () => {
+  applyAppTheme(localStorage.getItem(THEME_STORAGE_KEY) || "dark");
+  syncMyAvatarUI();
 
-  if (localStream) {
-    localStream.getTracks().forEach((track) => {
-      pc.addTrack(track, localStream);
-    });
+  const savedToken = localStorage.getItem("vong_call_fcm_token") || "";
+  currentFcmToken = savedToken;
+  updateTokenDisplay(savedToken);
+
+  warmupFcmServer();
+  setCallState(false, false);
+  switchMainTab("call");
+  renderCallLogs();
+  renderFriendsList();
+  renderGroupMemberChips();
+  initSingleIdDeviceLock();
+
+  const params = new URLSearchParams(window.location.search);
+  const incomingRoom = params.get("incoming_room_id");
+  const autoJoin = params.get("auto_join_call") === "1";
+
+  if (incomingRoom && autoJoin) {
+    setTimeout(() => {
+      joinCallByRoomId(incomingRoom);
+    }, 600);
+  }
+});
