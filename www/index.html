@@ -21,77 +21,6 @@
       --bubble-me: #2563eb;
       --bubble-other: #334155;
     }
-    .app-footer {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding-top: 4px;
-      border-top: 1px solid var(--border);
-      flex-shrink: 0;
-    }
-
-    .footer-link-btn {
-      background: transparent;
-      color: var(--muted);
-      border: none;
-      padding: 2px 6px;
-      font-size: clamp(0.6rem, 2.3vw, 0.68rem);
-      font-weight: 600;
-      text-decoration: underline;
-      text-underline-offset: 2px;
-      cursor: pointer;
-    }
-
-    .footer-link-btn:hover {
-      color: var(--text);
-    }
-
-    .footer-sep {
-      color: var(--muted);
-      font-size: 0.65rem;
-      user-select: none;
-    }
-
-    .info-modal {
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 23, 0.88);
-      z-index: 1000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 12px;
-    }
-
-    .info-card {
-      width: 100%;
-      max-width: 400px;
-      max-height: 82dvh;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .info-body {
-      overflow-y: auto;
-      font-size: clamp(0.72rem, 2.8vw, 0.78rem);
-      line-height: 1.5;
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .info-body ul {
-      margin: 0;
-      padding-left: 18px;
-    }
 
     body[data-theme="light"] {
       --bg: #e2e8f0;
@@ -135,47 +64,47 @@
     body {
       margin: 0;
       padding: 0;
-      height: 100dvh;
       width: 100%;
+      min-height: 100dvh;
       background: var(--bg) !important;
       color: var(--text) !important;
       overflow-x: hidden;
     }
 
     body {
-      display: flex;
-      justify-content: center;
-      align-items: stretch;
-      padding: calc(5px + env(safe-area-inset-top)) calc(5px + env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) calc(5px + env(safe-area-inset-left));
+      display: block;
+      padding: calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
     }
 
     .app-shell {
       width: 100%;
       max-width: 540px;
-      height: 100%;
-      max-height: 100dvh;
+      min-height: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      margin: 0 auto;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 7px;
+      padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      overflow-y: auto;
+      gap: 6px;
       overflow-x: hidden;
     }
 
     .app-shell.chat-fullscreen-mode {
+      height: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
       padding: 6px;
       gap: 0;
       overflow: hidden;
     }
 
     .chrome-block {
+      width: 100%;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 6px;
       flex-shrink: 0;
+      min-width: 0;
     }
 
     .top-bar {
@@ -940,8 +869,43 @@
       flex-shrink: 0;
     }
 
+    .app-footer {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .footer-link-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 2px 6px;
+      font-size: clamp(0.6rem, 2.3vw, 0.68rem);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+
+    .footer-link-btn:hover {
+      color: var(--text);
+    }
+
+    .footer-sep {
+      color: var(--muted);
+      font-size: 0.65rem;
+      user-select: none;
+    }
+
     .camera-modal,
-    .profile-modal {
+    .profile-modal,
+    .info-modal {
       position: fixed;
       inset: 0;
       background: rgba(2, 6, 23, 0.88);
@@ -950,6 +914,11 @@
       align-items: center;
       justify-content: center;
       padding: 10px;
+    }
+
+    .info-modal {
+      z-index: 1000;
+      padding: 12px;
     }
 
     .camera-card {
@@ -985,6 +954,34 @@
       flex-direction: column;
       gap: 10px;
       text-align: center;
+    }
+
+    .info-card {
+      width: 100%;
+      max-width: 400px;
+      max-height: 82dvh;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .info-body {
+      overflow-y: auto;
+      font-size: clamp(0.72rem, 2.8vw, 0.78rem);
+      line-height: 1.5;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .info-body ul {
+      margin: 0;
+      padding-left: 18px;
     }
 
     body.privacy-blur .app-shell {
@@ -1185,6 +1182,13 @@
     <div id="chromeBottom" class="chrome-block">
       <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາຜູກ ID ຂອງທ່ານ</div>
       <div id="tokenInfo" class="token-box">FCM Token: ກຳລັງລໍຖ້າ...</div>
+      <footer id="appFooter" class="app-footer">
+        <button class="footer-link-btn" type="button" onclick="openInfoModal('about')">ກ່ຽວກັບເຮົາ</button>
+        <span class="footer-sep">•</span>
+        <button class="footer-link-btn" type="button" onclick="openInfoModal('services')">ບໍລິການ</button>
+        <span class="footer-sep">•</span>
+        <button class="footer-link-btn" type="button" onclick="openInfoModal('privacy')">ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ</button>
+      </footer>
     </div>
   </div>
 
@@ -1221,16 +1225,9 @@
       </div>
     </div>
   </div>
-  <div id="chromeBottom" class="chrome-block">
-      <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາຜູກ ID ຂອງທ່ານ</div>
-      <div id="tokenInfo" class="token-box">FCM Token: ກຳລັງລໍຖ້າ...</div>
-      <footer id="appFooter" class="app-footer">
-        <button class="footer-link-btn" type="button" onclick="openInfoModal('about')">ກ່ຽວກັບເຮົາ</button>
-        <span class="footer-sep">•</span>
-        <button class="footer-link-btn" type="button" onclick="openInfoModal('services')">ບໍລິການ</button>
-        <span class="footer-sep">•</span>
-        <button class="footer-link-btn" type="button" onclick="openInfoModal('privacy')">ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ</button>
-        <div id="infoModal" class="info-modal" style="display: none;" onclick="if(event.target===this)closeInfoModal()">
+
+  <!-- Modal ຂໍ້ມູນຟຸດເຕີ -->
+  <div id="infoModal" class="info-modal" style="display: none;" onclick="if(event.target===this)closeInfoModal()">
     <div class="info-card">
       <div class="section-title">
         <span id="infoModalTitle">ຂໍ້ມູນ</span>
@@ -1239,9 +1236,6 @@
       <div id="infoModalBody" class="info-body"></div>
       <button class="btn-tool" type="button" onclick="closeInfoModal()">ຕົກລົງ</button>
     </div>
-  </div>
-      </footer>
-
   </div>
 
   <script src="app.js?v=20261209fullAll"></script>
