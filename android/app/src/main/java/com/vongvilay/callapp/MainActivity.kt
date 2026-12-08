@@ -35,12 +35,10 @@ class MainActivity : BridgeActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent != null) {
-            setIntent(intent)
-            handleIncomingCallIntent(intent)
-        }
+        setIntent(intent)
+        handleIncomingCallIntent(intent)
     }
 
     private fun requestRuntimePermissionsIfNeeded() {
