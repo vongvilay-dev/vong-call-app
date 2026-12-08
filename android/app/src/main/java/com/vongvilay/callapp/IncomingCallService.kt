@@ -183,6 +183,3 @@ class IncomingCallService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
-```[cite: 6]
-
-ຢາກໃຫ້ກວດໄຟລ໌ `.kt` ຕໍ່ໄປ (ເຊັ່ນ `MainActivity.kt` ຫຼື `VongFirebaseMessagingService.kt`) ບໍ່?
