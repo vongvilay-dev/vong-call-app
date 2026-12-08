@@ -84,6 +84,12 @@ jobs:
 
           cat << 'EOF' > /tmp/fix_gradle.py
 import re
+npx cap sync android
+
+          if ! grep -qE "compileSdk|compileSdkVersion" android/app/build.gradle; then
+            sed -i 's/android {/android {\n    compileSdk 34/' android/app/build.gradle
+          fi
+          grep -n -C 3 "compileSdk" android/app/build.gradle || true
 
 path = "android/app/build.gradle"
 with open(path, "r", encoding="utf-8") as f:
