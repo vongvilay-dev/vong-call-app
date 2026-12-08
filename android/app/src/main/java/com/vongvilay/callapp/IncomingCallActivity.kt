@@ -141,6 +141,3 @@ class IncomingCallActivity : AppCompatActivity() {
         startService(stopIntent)
     }
 }
-```[cite: 5]
-
-ຢາກໃຫ້ກວດໄຟລ໌ `.kt` ຕໍ່ໄປ (ເຊັ່ນ `IncomingCallService.kt`, `MainActivity.kt`, ຫຼື `VongFirebaseMessagingService.kt`) ບໍ່?
