@@ -115,7 +115,27 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --console=plain 2>&1 | tee /tmp/gradle.log || {
             echo "=== KOTLIN / COMPILER ERRORS ==="
-            grep -nE "^e:|error:" /tmp/gradle.log || tail -n 60 /tmp/gradle.log
+            grep -niE "(\.kt:|unresolved|mismatch|expecting|override|e: |error:)" /tmp/gradle.log | head -n 60 || true
+            echo "=== APP BUILD.GRADLE ==="
+            cat app/build.gradle
+            exit 1
+          }
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vong-call-app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          sed -i "/apply from: ['\"]variables\.gradle['\"]/d" app/build.gradle
+          sed -i '/task clean(/,/^}/d' app/build.gradle
+          sed -i -E 's/(minSdk(Version)?[[:space:]]*=*[[:space:]]*)23/\124/g' variables.gradle app/build.gradle 2>/dev/null || true
+          set -o pipefail
+          ./gradlew assembleDebug --console=plain 2>&1 | tee /tmp/gradle.log || {
+            echo "=== KOTLIN / COMPILER ERRORS ==="
+            grep -niE "(\.kt:|unresolved|mismatch|expecting|override|e: |error:)" /tmp/gradle.log | head -n 60 || true
+            echo "=== APP BUILD.GRADLE ==="
+            cat app/build.gradle
             exit 1
           }
 
