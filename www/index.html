@@ -2,77 +2,263 @@
 <html lang="lo">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vong Call - Direct ID Call (WebRTC + Firestore + FCM)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vong Call - Direct ID Call + Chat</title>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body {
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --green: #16a34a;
+      --slate: #475569;
+      --red: #dc2626;
+      --bubble-me: #2563eb;
+      --bubble-other: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, "Noto Sans Lao", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
       margin: 0;
-      padding: 16px;
-      background: #0f172a;
-      color: #f8fafc;
+      padding: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    body {
       display: flex;
       justify-content: center;
+      align-items: flex-start;
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     }
-    .card {
+
+    .app-shell {
       width: 100%;
-      max-width: 460px;
-      background: #1e293b;
-      border-radius: 16px;
-      padding: 18px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 18px;
+      padding: clamp(12px, 3.5vw, 18px);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
-    h2 { margin: 0 0 14px; font-size: 1.15rem; }
-    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: clamp(1rem, 4vw, 1.2rem);
+      line-height: 1.3;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      white-space: nowrap;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .row.wrap-mobile {
+      flex-wrap: wrap;
+    }
+
     input {
       flex: 1;
-      padding: 11px 12px;
-      border-radius: 10px;
-      border: 1px solid #334155;
-      background: #0f172a;
-      color: #fff;
-      font-size: 1rem;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: clamp(0.92rem, 3.6vw, 1rem);
+      outline: none;
     }
+
+    input:focus {
+      border-color: var(--blue);
+    }
+
     button {
-      padding: 11px 14px;
+      padding: 10px 13px;
       border: none;
-      border-radius: 10px;
+      border-radius: 11px;
       font-weight: 600;
       cursor: pointer;
       color: #fff;
-      font-size: 0.95rem;
+      font-size: clamp(0.84rem, 3.3vw, 0.95rem);
+      line-height: 1.2;
+      white-space: nowrap;
+      transition: transform 0.08s ease, opacity 0.15s ease;
     }
-    .btn-save { background: #3b82f6; }
-    .btn-call { background: #16a34a; flex: 1; }
-    .btn-join { background: #475569; flex: 1; }
-    .btn-hangup { background: #dc2626; }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .btn-save { background: var(--blue); }
+    .btn-call { background: var(--green); flex: 1 1 115px; }
+    .btn-join { background: var(--slate); flex: 1 1 85px; }
+    .btn-hangup { background: var(--red); flex: 0 0 auto; }
+    .btn-send { background: var(--blue); padding: 10px 15px; }
+
     .videos {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-top: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
     }
+
+    .video-box {
+      position: relative;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
     video {
       width: 100%;
       aspect-ratio: 4 / 3;
+      display: block;
       background: #000;
-      border-radius: 12px;
       object-fit: cover;
     }
+
+    .video-label {
+      position: absolute;
+      left: 8px;
+      bottom: 6px;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.75);
+      color: #e2e8f0;
+    }
+
     .status {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: #0f172a;
-      font-size: 0.9rem;
+      padding: 9px 12px;
+      border-radius: 11px;
+      background: var(--card-2);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      font-size: clamp(0.8rem, 3.2vw, 0.9rem);
       color: #cbd5e1;
       word-break: break-word;
+      line-height: 1.35;
     }
+
     .token-box {
-      margin-top: 8px;
-      font-size: 0.75rem;
-      color: #94a3b8;
+      font-size: 0.74rem;
+      color: var(--muted);
       word-break: break-all;
+    }
+
+    /* ຫ້ອງແຊັດ (ໃຊ້ໄດ້ທັງຕອນບໍ່ໄດ້ລົມສາຍ ແລະ ຕອນລົມສາຍ) */
+    .chat-panel {
+      background: var(--card-2);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #e2e8f0;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    .chat-mode {
+      font-size: 0.72rem;
+      color: #93c5fd;
+    }
+
+    .chat-messages {
+      height: clamp(165px, 28dvh, 250px);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 4px 2px;
+      scroll-behavior: smooth;
+    }
+
+    .chat-empty {
+      margin: auto;
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      padding: 12px;
+    }
+
+    .msg {
+      max-width: 82%;
+      padding: 8px 11px;
+      border-radius: 12px;
+      font-size: clamp(0.84rem, 3.3vw, 0.92rem);
+      line-height: 1.35;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .msg.me {
+      align-self: flex-end;
+      background: var(--bubble-me);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg.other {
+      align-self: flex-start;
+      background: var(--bubble-other);
+      color: #f8fafc;
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-meta {
+      font-size: 0.68rem;
+      opacity: 0.78;
+      margin-bottom: 2px;
+    }
+
+    @media (max-width: 360px) {
+      .row.action-row {
+        flex-direction: column;
+      }
+      .btn-call, .btn-join, .btn-hangup {
+        width: 100%;
+      }
     }
   </style>
 
@@ -81,22 +267,25 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 <body>
-  <div class="card">
-    <h2>Vong Call (ID ໂດຍກົງ · WebRTC + Firestore)</h2>
+  <div class="app-shell">
+    <div class="header">
+      <h2>Vong Call · ໂທ + ແຊັດ</h2>
+      <span id="callStateBadge" class="badge">ນອກສາຍ</span>
+    </div>
 
     <!-- ID ຂອງເຮົາ -->
     <div class="row">
-      <input id="myId" type="text" placeholder="ID ຂອງເຮົາ (ເຊັ່ນ 999333)" />
+      <input id="myId" type="text" placeholder="ID ຂອງເຮົາ (ເຊັ່ນ 96944959)" oninput="syncChatChannel()" />
       <button class="btn-save" onclick="saveMyId()">ບັນທຶກ ID</button>
     </div>
 
-    <!-- ID ປາຍທາງທີ່ຢາກໂທຫາໂດຍກົງ -->
+    <!-- ID ປາຍທາງທີ່ຢາກໂທຫາ ຫຼື ແຊັດນຳ -->
     <div class="row">
-      <input id="targetId" type="text" placeholder="ປ້ອນ ID ປາຍທາງທີ່ຢາກໂທຫາ" />
+      <input id="targetId" type="text" placeholder="ປ້ອນ ID ປາຍທາງ (ເຊັ່ນ 991971810)" oninput="syncChatChannel()" />
     </div>
 
     <!-- ປຸ່ມໂທອອກ / ເຂົ້າສາຍ / ວາງສາຍ -->
-    <div class="row">
+    <div class="row action-row">
       <button class="btn-call" onclick="startDirectCall()">ໂທອອກ (Call ID)</button>
       <button class="btn-join" onclick="manualJoinCurrentInput()">ເຂົ້າສາຍ</button>
       <button class="btn-hangup" onclick="hangUpCall()">ວາງສາຍ</button>
@@ -104,28 +293,52 @@
 
     <!-- ວິດີໂອເຄື່ອງເຮົາ ແລະ ຝ່າຍກົງຂ້າມ -->
     <div class="videos">
-      <video id="localVideo" autoplay playsinline muted></video>
-      <video id="remoteVideo" autoplay playsinline></video>
+      <div class="video-box">
+        <video id="localVideo" autoplay playsinline muted></video>
+        <span class="video-label">ກ້ອງເຮົາ</span>
+      </div>
+      <div class="video-box">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <span class="video-label">ປາຍທາງ</span>
+      </div>
     </div>
 
     <div id="statusText" class="status">ພ້ອມໃຊ້ງານ — ກະລຸນາບັນທຶກ ID ຂອງທ່ານ</div>
     <div id="tokenInfo" class="token-box">FCM Token: ກຳລັງລໍຖ້າ...</div>
+
+    <!-- ຫ້ອງແຊັດ: ໃຊ້ໄດ້ທັງຕອນບໍ່ໄດ້ລົມສາຍ ແລະ ຕອນລົມສາຍ -->
+    <div class="chat-panel">
+      <div class="chat-header">
+        <span>ຫ້ອງແຊັດ</span>
+        <span id="chatModeLabel" class="chat-mode">ໂໝດ: ແຊັດຄູ່ (ຍັງບໍ່ໄດ້ລົມສາຍ)</span>
+      </div>
+      <div id="chatMessages" class="chat-messages">
+        <div class="chat-empty">ປ້ອນ ID ຂອງທ່ານ ແລະ ID ປາຍທາງ ເພື່ອເລີ່ມສົ່ງຂໍ້ຄວາມ</div>
+      </div>
+      <div class="row">
+        <input
+          id="chatInput"
+          type="text"
+          placeholder="ພິມຂໍ້ຄວາມແຊັດ..."
+          onkeydown="if(event.key==='Enter'){event.preventDefault();sendChatMessage();}"
+        />
+        <button class="btn-send" onclick="sendChatMessage()">ສົ່ງ</button>
+      </div>
+    </div>
   </div>
 
   <script>
-    // 1) ຕັ້ງຄ່າ Firebase Config ຂອງທ່ານ
-   const firebaseConfig = {
-  apiKey: "AIzaSyDi-GBx7mC5w6tp5VMB8Z-MuiPJQ9LHNLY",
-  authDomain: "vong-call-app.firebaseapp.com",
-  projectId: "vong-call-app",
-  storageBucket: "vong-call-app.firebasestorage.app",
-  messagingSenderId: "337156556228",
-  appId: "1:337156556228:android:282655e6ae2aed81b31091"
-};
+    const firebaseConfig = {
+      apiKey: "AIzaSyDi-GBx7mC5w6tp5VMB8Z-MuiPJQ9LHNLY",
+      authDomain: "vong-call-app.firebaseapp.com",
+      projectId: "vong-call-app",
+      storageBucket: "vong-call-app.firebasestorage.app",
+      messagingSenderId: "337156556228",
+      appId: "1:337156556228:android:282655e6ae2aed81b31091"
+    };
 
-const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
+    const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
 
-    // 3) ຕັ້ງຄ່າ STUN/TURN Servers ສຳລັບ WebRTC
     const rtcConfig = {
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
@@ -140,13 +353,35 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
     let localStream = null;
     let peerConnection = null;
     let currentRoomId = null;
+    let activePeerId = "";
     let callDocUnsub = null;
     let remoteCandidatesUnsub = null;
     let incomingCallsUnsub = null;
 
+    let activeChatKey = null;
+    let chatMessagesUnsub = null;
+
     function setStatus(msg) {
       document.getElementById("statusText").textContent = msg;
       console.log("[VongCall]", msg);
+    }
+
+    function setCallState(inCall) {
+      const badge = document.getElementById("callStateBadge");
+      const modeLabel = document.getElementById("chatModeLabel");
+      if (inCall) {
+        badge.textContent = "ກຳລັງລົມສາຍ";
+        badge.style.background = "rgba(22, 163, 74, 0.22)";
+        badge.style.color = "#86efac";
+        badge.style.borderColor = "rgba(22, 163, 74, 0.45)";
+        modeLabel.textContent = "ໂໝດ: ແຊັດຕອນລົມສາຍ";
+      } else {
+        badge.textContent = "ນອກສາຍ";
+        badge.style.background = "rgba(59, 130, 246, 0.18)";
+        badge.style.color = "#93c5fd";
+        badge.style.borderColor = "rgba(59, 130, 246, 0.35)";
+        modeLabel.textContent = "ໂໝດ: ແຊັດຄູ່ (ຍັງບໍ່ໄດ້ລົມສາຍ)";
+      }
     }
 
     function updateTokenDisplay(token) {
@@ -154,14 +389,134 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
       el.textContent = token ? `FCM Token: ${token.slice(0, 28)}...` : "FCM Token: ຍັງບໍ່ມີ token";
     }
 
-    // ຮັບ FCM Token ຈາກ MainActivity.kt
+    function getMyIdValue() {
+      return (document.getElementById("myId").value || localStorage.getItem("vong_call_my_id") || "").trim();
+    }
+
+    function getTargetIdValue() {
+      return (document.getElementById("targetId").value || "").trim();
+    }
+
+    // ຄິດໄລ່ chatKey: ຖ້າກຳລັງລົມສາຍໃນ roomId ໃຊ້ຫ້ອງສາຍ; ຖ້າບໍ່ໄດ້ລົມສາຍໃຊ້ຫ້ອງຄູ່ຂອງ 2 ID
+    function resolveChatKey() {
+      if (currentRoomId) {
+        return `call_${currentRoomId}`;
+      }
+      const myId = getMyIdValue();
+      const peerId = activePeerId || getTargetIdValue();
+      if (!myId || !peerId) return null;
+      const pair = [myId, peerId].sort();
+      return `direct_${pair[0]}_${pair[1]}`;
+    }
+
+    function syncChatChannel() {
+      const nextKey = resolveChatKey();
+      if (nextKey === activeChatKey) return;
+
+      if (chatMessagesUnsub) {
+        chatMessagesUnsub();
+        chatMessagesUnsub = null;
+      }
+
+      activeChatKey = nextKey;
+      const listEl = document.getElementById("chatMessages");
+
+      if (!activeChatKey) {
+        listEl.innerHTML = `<div class="chat-empty">ປ້ອນ ID ຂອງທ່ານ ແລະ ID ປາຍທາງ ເພື່ອເລີ່ມສົ່ງຂໍ້ຄວາມ</div>`;
+        return;
+      }
+
+      listEl.innerHTML = `<div class="chat-empty">ກຳລັງໂຫຼດຂໍ້ຄວາມ...</div>`;
+
+      chatMessagesUnsub = db.collection("chats")
+        .doc(activeChatKey)
+        .collection("messages")
+        .orderBy("createdAt", "asc")
+        .limitToLast(80)
+        .onSnapshot((snap) => {
+          const myId = getMyIdValue();
+          if (snap.empty) {
+            listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີຂໍ້ຄວາມ — ສົ່ງຂໍ້ຄວາມຫາ ${activePeerId || getTargetIdValue()} ໄດ້ເລີຍ</div>`;
+            return;
+          }
+
+          listEl.innerHTML = "";
+          snap.forEach((doc) => {
+            const m = doc.data();
+            const isMe = m.senderId === myId;
+            const div = document.createElement("div");
+            div.className = `msg ${isMe ? "me" : "other"}`;
+
+            const timeStr = m.createdAt
+              ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              : "";
+
+            div.innerHTML = `
+              <div class="msg-meta">${isMe ? "ຂ້ອຍ" : (m.senderId || "ປາຍທາງ")} · ${timeStr}</div>
+              <div>${escapeHtml(m.text || "")}</div>
+            `;
+            listEl.appendChild(div);
+          });
+
+          listEl.scrollTop = listEl.scrollHeight;
+        }, (err) => {
+          console.error("Chat error:", err);
+        });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function sendChatMessage() {
+      const inputEl = document.getElementById("chatInput");
+      const text = inputEl.value.trim();
+      const myId = getMyIdValue();
+      const peerId = activePeerId || getTargetIdValue();
+
+      if (!text) return;
+      if (!myId) {
+        setStatus("ກະລຸນາປ້ອນ ແລະ ບັນທຶກ ID ຂອງທ່ານກ່ອນສົ່ງແຊັດ");
+        return;
+      }
+      if (!currentRoomId && !peerId) {
+        setStatus("ກະລຸນາປ້ອນ ID ປາຍທາງກ່ອນສົ່ງແຊັດ");
+        return;
+      }
+
+      syncChatChannel();
+      if (!activeChatKey) return;
+
+      inputEl.value = "";
+
+      try {
+        await db.collection("chats")
+          .doc(activeChatKey)
+          .collection("messages")
+          .add({
+            senderId: myId,
+            receiverId: peerId || "",
+            roomId: currentRoomId || "",
+            text,
+            createdAt: Date.now()
+          });
+      } catch (err) {
+        console.error("Send message failed:", err);
+        setStatus(`ສົ່ງຂໍ້ຄວາມບໍ່ສຳເລັດ: ${err.message}`);
+      }
+    }
+
     window.onNativeFcmToken = function (token) {
       if (!token) return;
       currentFcmToken = token;
       localStorage.setItem("vong_call_fcm_token", token);
       updateTokenDisplay(token);
 
-      const myId = (document.getElementById("myId").value || localStorage.getItem("vong_call_my_id") || "").trim();
+      const myId = getMyIdValue();
       if (myId) {
         saveUserToFirestore(myId, token);
       }
@@ -188,10 +543,10 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
       const token = currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "";
       await saveUserToFirestore(myId, token);
       listenForIncomingCalls(myId);
-      setStatus(`ບັນທຶກ ID "${myId}" ສຳເລັດແລ້ວ (ພ້ອມຮັບສາຍ)`);
+      syncChatChannel();
+      setStatus(`ບັນທຶກ ID "${myId}" ສຳເລັດແລ້ວ (ພ້ອມຮັບສາຍ ແລະ ແຊັດ)`);
     }
 
-    // ຟັງສາຍເຂົ້າແບບ real-time ໃນ Firestore ຕອນແອັບເປີດຢູ່
     function listenForIncomingCalls(myId) {
       if (incomingCallsUnsub) incomingCallsUnsub();
       incomingCallsUnsub = db.collection("calls")
@@ -256,17 +611,21 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
 
       pc.onconnectionstatechange = () => {
         setStatus(`ສະຖານະການເຊື່ອມຕໍ່ WebRTC: ${pc.connectionState}`);
+        if (pc.connectionState === "connected") {
+          setCallState(true);
+        } else if (["disconnected", "failed", "closed"].includes(pc.connectionState)) {
+          setCallState(false);
+        }
       };
 
       peerConnection = pc;
       return pc;
     }
 
-    // ໂທຫາ ID ປາຍທາງໂດຍກົງ (ສ້າງ roomId ອັດຕະໂນມັດ + ຍິງ FCM ຜ່ານ Node.js)
     async function startDirectCall() {
       try {
-        const callerId = (document.getElementById("myId").value || localStorage.getItem("vong_call_my_id") || "").trim();
-        const targetId = document.getElementById("targetId").value.trim();
+        const callerId = getMyIdValue();
+        const targetId = getTargetIdValue();
 
         if (!callerId) {
           setStatus("ກະລຸນາປ້ອນ ແລະ ບັນທຶກ ID ຂອງທ່ານກ່ອນ");
@@ -277,6 +636,7 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
           return;
         }
 
+        activePeerId = targetId;
         localStorage.setItem("vong_call_my_id", callerId);
         await saveUserToFirestore(callerId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "");
 
@@ -288,6 +648,8 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
 
         const roomId = `call_${callerId}_${targetId}_${Date.now()}`;
         currentRoomId = roomId;
+        setCallState(true);
+        syncChatChannel();
 
         setStatus(`ກຳລັງເປີດກ້ອງ/ໄມ ແລະ ໂທຫາ ID ${targetId}...`);
         await ensureLocalMedia();
@@ -307,12 +669,12 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
           createdAt: Date.now()
         });
 
-        // ຟັງຄຳຕອບ (answer) ຈາກປາຍທາງ
         callDocUnsub = callRef.onSnapshot(async (snap) => {
           if (!snap.exists) return;
           const data = snap.data();
           if (data.answer && !pc.currentRemoteDescription) {
             await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+            setCallState(true);
             setStatus(`ເຊື່ອມຕໍ່ສາຍກັບ ID ${targetId} ແລ້ວ`);
           }
           if (data.status === "rejected") {
@@ -324,7 +686,6 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
           }
         });
 
-        // ຟັງ ICE candidates ຈາກຝ່າຍຮັບສາຍ
         remoteCandidatesUnsub = callRef.collection("calleeCandidates").onSnapshot((snap) => {
           snap.docChanges().forEach(async (change) => {
             if (change.type === "added") {
@@ -333,7 +694,6 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
           });
         });
 
-        // ສັ່ງ Node.js ສົ່ງ FCM Push ໄປປຸກເຄື່ອງປາຍທາງ (ເຖິງປິດແອັບຢູ່)
         const resp = await fetch(NODE_FCM_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -357,14 +717,15 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
       }
     }
 
-    // ຮັບສາຍ / ເຂົ້າຫ້ອງຕາມ roomId
     async function joinCallByRoomId(roomId) {
       try {
         if (!roomId) return;
         currentRoomId = roomId;
-        setStatus(`ກຳລັງເຂົ້າສາຍຫ້ອງ ${roomId}...`);
+        setCallState(true);
 
+        setStatus(`ກຳລັງເຂົ້າສາຍຫ້ອງ ${roomId}...`);
         await ensureLocalMedia();
+
         const callRef = db.collection("calls").doc(roomId);
         const snap = await callRef.get();
 
@@ -374,6 +735,15 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
         }
 
         const callData = snap.data();
+        if (callData.callerId) {
+          activePeerId = callData.callerId;
+          const targetInput = document.getElementById("targetId");
+          if (targetInput && !targetInput.value.trim()) {
+            targetInput.value = callData.callerId;
+          }
+        }
+        syncChatChannel();
+
         const pc = createPeerConnection(roomId, false);
 
         await pc.setRemoteDescription(new RTCSessionDescription(callData.offer));
@@ -386,7 +756,6 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
           answeredAt: Date.now()
         });
 
-        // ຟັງ ICE candidates ຈາກຝ່າຍໂທອອກ
         remoteCandidatesUnsub = callRef.collection("callerCandidates").onSnapshot((snapCand) => {
           snapCand.docChanges().forEach(async (change) => {
             if (change.type === "added") {
@@ -412,7 +781,7 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
     }
 
     function manualJoinCurrentInput() {
-      const val = document.getElementById("targetId").value.trim();
+      const val = getTargetIdValue();
       if (!val) {
         setStatus("ກະລຸນາປ້ອນ roomId ຫຼື ຮັບຜ່ານການແຈ້ງເຕືອນ");
         return;
@@ -429,6 +798,9 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
       }
       const remoteVideo = document.getElementById("remoteVideo");
       if (remoteVideo) remoteVideo.srcObject = null;
+      currentRoomId = null;
+      setCallState(false);
+      syncChatChannel();
     }
 
     async function hangUpCall() {
@@ -439,11 +811,9 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
         }).catch(() => {});
       }
       cleanupPeerOnly();
-      currentRoomId = null;
-      setStatus("ວາງສາຍແລ້ວ");
+      setStatus("ວາງສາຍແລ້ວ — ຍັງສາມາດສົ່ງແຊັດຕໍ່ໄດ້");
     }
 
-    // ເລີ່ມຕົ້ນຕອນໂຫຼດໜ້າເວັບ / WebView
     window.addEventListener("DOMContentLoaded", () => {
       const savedToken = localStorage.getItem("vong_call_fcm_token") || "";
       currentFcmToken = savedToken;
@@ -456,7 +826,8 @@ const NODE_FCM_URL = "https://vong-call-app.onrender.com/api/send-call-push";
         listenForIncomingCalls(savedId);
       }
 
-      // ຖ້າເປີດມາຈາກການກົດຮັບສາຍ (incoming_room_id + auto_join_call=1)
+      syncChatChannel();
+
       const params = new URLSearchParams(window.location.search);
       const incomingRoom = params.get("incoming_room_id");
       const autoJoin = params.get("auto_join_call") === "1";
