@@ -10,7 +10,7 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
 
-    steps: 
+    steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -82,20 +82,23 @@ jobs:
 
           npx cap sync android
 
-          python3 -c '
+          cat << 'EOF' > /tmp/fix_gradle.py
 import re
-p = "android/app/build.gradle"
-with open(p, "r", encoding="utf-8") as f:
-    s = f.read()
-if not re.search(r"\b(compileSdk|compileSdkVersion)\b", s):
-    s2, n = re.subn(r"(android\s*\{)", r"\1\n    compileSdk 34", s, count=1)
-    if n == 0:
-        s2 = "android {\n    compileSdk 34\n}\n" + s
-    with open(p, "w", encoding="utf-8") as f:
-        f.write(s2)
-'
-          echo "=== Verify compileSdk in android/app/build.gradle ==="
-          grep -n -C 3 -E "compileSdk|compileSdkVersion" android/app/build.gradle || echo "STILL MISSING!"
+
+path = "android/app/build.gradle"
+with open(path, "r", encoding="utf-8") as f:
+    content = f.read()
+
+if "compileSdk" not in content and "compileSdkVersion" not in content:
+    updated, count = re.subn(r"(android\s*\{)", r"\1\n    compileSdk 34", content, count=1)
+    if count == 0:
+        updated = "android {\n    compileSdk 34\n}\n" + content
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(updated)
+EOF
+
+          python3 /tmp/fix_gradle.py
+          grep -n -C 3 "compileSdk" android/app/build.gradle || true
 
       - name: Grant execute permission to gradlew
         run: chmod +x android/gradlew
