@@ -23,6 +23,9 @@ const storage = firebase.storage ? firebase.storage() : null;
 const DEVICE_ID_STORAGE_KEY = "vong_call_device_id_v1";
 const LOCKED_MY_ID_STORAGE_KEY = "vong_call_locked_my_id_v1";
 const CALL_LOGS_STORAGE_KEY = "vong_call_logs_v1";
+const FRIENDS_STORAGE_KEY = "vong_call_friends_v1";
+const THEME_STORAGE_KEY = "vong_call_theme_v1";
+const PROFILE_AVATAR_STORAGE_KEY = "vong_call_profile_avatar_v1";
 
 function getOrCreateDeviceId() {
   let devId = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
@@ -36,11 +39,16 @@ function getOrCreateDeviceId() {
 const currentDeviceId = getOrCreateDeviceId();
 
 let currentFcmToken = localStorage.getItem("vong_call_fcm_token") || "";
+let currentMyAvatarUrl = localStorage.getItem(PROFILE_AVATAR_STORAGE_KEY) || "";
+const peerAvatarCache = {};
+
 let localStream = null;
 let peerConnection = null;
 let currentRoomId = null;
 let isCallerRole = false;
 let activePeerId = "";
+let activeGroupId = null;
+let activeGroupName = "";
 let callDocUnsub = null;
 let remoteCandidatesUnsub = null;
 let incomingCallsUnsub = null;
@@ -51,12 +59,19 @@ let isCameraOff = false;
 let localFacingMode = "user";
 let isCallConnected = false;
 
-let currentCallLogTab = "incoming";
+let callConnectedAt = null;
+let callTimerInterval = null;
+let screenShareStream = null;
+let isSharingScreen = false;
+
+let currentMainTab = "call"; // "call" | "chat" | "group"
+let currentCallLogTab = "incoming"; // "incoming" | "missed" | "outgoing"
+let selectedGroupMembers = new Set();
+let groupsListUnsub = null;
 
 let activeChatKey = null;
 let chatMessagesUnsub = null;
 let peerPresenceUnsub = null;
-let usersListUnsub = null;
 let typingTimeout = null;
 let mediaRecorder = null;
 let audioChunks = [];
@@ -64,6 +79,32 @@ let isRecordingVoice = false;
 
 let photoCamStream = null;
 let photoCamFacing = "user";
+
+const THEMES = [
+  { id: "dark", label: "🎨 ທີມ: ມືດ" },
+  { id: "light", label: "☀️ ທີມ: ສະຫວ່າງ" },
+  { id: "emerald", label: "🌿 ທີມ: ມໍຣະກົດ" }
+];
+
+function applyAppTheme(themeId) {
+  const found = THEMES.find((t) => t.id === themeId) || THEMES[0];
+  if (found.id === "dark") {
+    document.body.removeAttribute("data-theme");
+  } else {
+    document.body.setAttribute("data-theme", found.id);
+  }
+  localStorage.setItem(THEME_STORAGE_KEY, found.id);
+  const btn = document.getElementById("themeCycleBtn");
+  if (btn) btn.textContent = found.label;
+}
+
+function cycleAppTheme() {
+  const cur = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
+  const idx = THEMES.findIndex((t) => t.id === cur);
+  const next = THEMES[(idx + 1) % THEMES.length];
+  applyAppTheme(next.id);
+  setStatus(`ປ່ຽນເປັນ ${next.label} ແລ້ວ`);
+}
 
 function setStatus(msg) {
   const el = document.getElementById("statusText");
@@ -85,6 +126,255 @@ function updateClock() {
 setInterval(updateClock, 1000);
 updateClock();
 
+/* ================= ຮູບໂປຣໄຟລ໌ (ເພີ່ມ / ແກ້ໄຂ / ລົບ) ================= */
+function getAvatarInitial(idText) {
+  const clean = String(idText || "V").trim();
+  return clean ? clean.charAt(0).toUpperCase() : "V";
+}
+
+function renderAvatarElement(el, photoUrl, fallbackText) {
+  if (!el) return;
+  if (photoUrl) {
+    el.innerHTML = `<img src="${escapeAttr(photoUrl)}" alt="avatar" />`;
+  } else {
+    el.textContent = getAvatarInitial(fallbackText);
+  }
+}
+
+function syncMyAvatarUI() {
+  const myId = getMyIdValue();
+  renderAvatarElement(document.getElementById("myHeaderAvatar"), currentMyAvatarUrl, myId || "V");
+  renderAvatarElement(document.getElementById("profilePreviewAvatar"), currentMyAvatarUrl, myId || "V");
+
+  const idLabel = document.getElementById("profileModalIdLabel");
+  if (idLabel) {
+    idLabel.textContent = myId ? `ID: ${myId}` : "ຍັງບໍ່ໄດ້ຜູກ ID";
+  }
+
+  const uploadBtn = document.getElementById("uploadAvatarBtn");
+  if (uploadBtn) {
+    uploadBtn.textContent = currentMyAvatarUrl ? "ແກ້ໄຂຮູບ" : "ເພີ່ມຮູບ";
+  }
+
+  const delBtn = document.getElementById("deleteAvatarBtn");
+  if (delBtn) {
+    delBtn.style.display = currentMyAvatarUrl ? "inline-block" : "none";
+  }
+}
+
+function openProfileModal() {
+  syncMyAvatarUI();
+  const modal = document.getElementById("profileModal");
+  if (modal) modal.style.display = "flex";
+}
+
+function closeProfileModal() {
+  const modal = document.getElementById("profileModal");
+  if (modal) modal.style.display = "none";
+}
+
+async function compressImageToAvatarDataUrl(file, maxSize = 280, quality = 0.78) {
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = maxSize;
+        canvas.height = maxSize;
+        const ctx = canvas.getContext("2d");
+
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, maxSize, maxSize);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function persistAvatarToCloudAndLocal(dataUrlOrEmpty) {
+  currentMyAvatarUrl = dataUrlOrEmpty || "";
+  if (currentMyAvatarUrl) {
+    localStorage.setItem(PROFILE_AVATAR_STORAGE_KEY, currentMyAvatarUrl);
+  } else {
+    localStorage.removeItem(PROFILE_AVATAR_STORAGE_KEY);
+  }
+
+  const myId = getMyIdValue();
+  if (myId) {
+    peerAvatarCache[myId] = currentMyAvatarUrl;
+    await db.collection("users").doc(myId).set({
+      userId: myId,
+      photoUrl: currentMyAvatarUrl,
+      updatedAt: Date.now()
+    }, { merge: true }).catch(() => {});
+  }
+  syncMyAvatarUI();
+  renderFriendsList();
+}
+
+async function handleAvatarFileSelected(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+
+  try {
+    setStatus("ກຳລັງປັບຂະໜາດ ແລະ ບັນທຶກຮູບໂປຣໄຟລ໌...");
+    const compressedDataUrl = await compressImageToAvatarDataUrl(file, 280, 0.78);
+    await persistAvatarToCloudAndLocal(compressedDataUrl);
+    setStatus("ບັນທຶກຮູບໂປຣໄຟລ໌ສຳເລັດແລ້ວ");
+  } catch (err) {
+    setStatus(`ຕັ້ງຮູບໂປຣໄຟລ໌ບໍ່ໄດ້: ${err.message}`);
+  }
+}
+
+async function deleteProfileAvatar() {
+  try {
+    await persistAvatarToCloudAndLocal("");
+    setStatus("ລົບຮູບໂປຣໄຟລ໌ແລ້ວ");
+  } catch (err) {
+    setStatus(`ລົບຮູບໂປຣໄຟລ໌ບໍ່ໄດ້: ${err.message}`);
+  }
+}
+
+async function loadPeerAvatar(peerId) {
+  if (!peerId) return "";
+  if (Object.prototype.hasOwnProperty.call(peerAvatarCache, peerId)) {
+    return peerAvatarCache[peerId];
+  }
+  try {
+    const doc = await db.collection("users").doc(peerId).get();
+    const url = doc.exists ? String(doc.data().photoUrl || "") : "";
+    peerAvatarCache[peerId] = url;
+    return url;
+  } catch (_) {
+    return "";
+  }
+}
+
+/* ================= ເວລາຮັບສາຍ & ແຊຣ໌ໜ້າຈໍ ================= */
+function formatCallDuration(seconds) {
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function startCallTimer(connectedTimestamp) {
+  stopCallTimer();
+  callConnectedAt = connectedTimestamp || Date.now();
+  const pill = document.getElementById("callDurationPill");
+  if (pill) {
+    pill.style.display = "inline-block";
+    pill.textContent = formatCallDuration(Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000)));
+  }
+  callTimerInterval = setInterval(() => {
+    if (!callConnectedAt) return;
+    const elapsed = Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000));
+    const el = document.getElementById("callDurationPill");
+    if (el) el.textContent = formatCallDuration(elapsed);
+  }, 1000);
+}
+
+function stopCallTimer() {
+  if (callTimerInterval) {
+    clearInterval(callTimerInterval);
+    callTimerInterval = null;
+  }
+  callConnectedAt = null;
+  const pill = document.getElementById("callDurationPill");
+  if (pill) {
+    pill.style.display = "none";
+    pill.textContent = "00:00";
+  }
+}
+
+async function stopScreenShare(restoreCamera = true) {
+  if (screenShareStream) {
+    screenShareStream.getTracks().forEach((t) => t.stop());
+    screenShareStream = null;
+  }
+  isSharingScreen = false;
+
+  if (restoreCamera && localStream) {
+    const camTrack = localStream.getVideoTracks()[0];
+    if (camTrack && peerConnection) {
+      const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (videoSender) {
+        await videoSender.replaceTrack(camTrack).catch(() => {});
+      }
+    }
+    const localVideoEl = document.getElementById("localVideo");
+    if (localVideoEl) localVideoEl.srcObject = localStream;
+  }
+  refreshInCallControlsUI(true);
+}
+
+async function toggleScreenShare() {
+  const shareBtn = document.getElementById("shareScreenBtn");
+  if (isSharingScreen) {
+    await stopScreenShare(true);
+    setStatus("ຢຸດແຊຣ໌ໜ້າຈໍແລ້ວ — ກັບມາໃຊ້ກ້ອງ");
+    return;
+  }
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
+    setStatus("ອຸປະກອນ/WebView ນີ້ບໍ່ຮອງຮັບການແຊຣ໌ໜ້າຈໍ");
+    return;
+  }
+
+  try {
+    setStatus("ກຳລັງເລີ່ມແຊຣ໌ໜ້າຈໍ...");
+    screenShareStream = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: false
+    });
+
+    const screenTrack = screenShareStream.getVideoTracks()[0];
+    if (!screenTrack) {
+      throw new Error("ບໍ່ພົບ track ໜ້າຈໍ");
+    }
+
+    if (peerConnection) {
+      const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (videoSender) {
+        await videoSender.replaceTrack(screenTrack);
+      }
+    }
+
+    const localVideoEl = document.getElementById("localVideo");
+    if (localVideoEl) {
+      localVideoEl.srcObject = screenShareStream;
+    }
+
+    isSharingScreen = true;
+    if (shareBtn) {
+      shareBtn.textContent = "⏹ ຢຸດແຊຣ໌";
+      shareBtn.classList.add("active-state");
+    }
+    setStatus("ກຳລັງແຊຣ໌ໜ້າຈໍຢູ່");
+
+    screenTrack.onended = () => {
+      stopScreenShare(true);
+      setStatus("ຢຸດແຊຣ໌ໜ້າຈໍແລ້ວ");
+    };
+  } catch (err) {
+    await stopScreenShare(true);
+    setStatus(`ແຊຣ໌ໜ້າຈໍບໍ່ໄດ້: ${err.message}`);
+  }
+}
+
+/* ================= FCM Server Warmup & Timeout ================= */
 function warmupFcmServer() {
   const baseUrl = NODE_FCM_URL.replace(/\/api\/send-call-push.*$/, "");
   fetch(baseUrl, { method: "GET" }).catch(() => {});
@@ -151,6 +441,304 @@ function enableScreenCaptureProtection() {
 }
 enableScreenCaptureProtection();
 
+/* ================= ຄວາມເປັນສ່ວນຕົວ: ຄົ້ນ ID & ເພີ່ມເພື່ອນ ================= */
+function getSavedFriends() {
+  try {
+    const raw = localStorage.getItem(FRIENDS_STORAGE_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.map(String).filter(Boolean) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function addFriendById(friendId) {
+  const cleanId = String(friendId || "").trim();
+  const myId = getMyIdValue();
+  if (!cleanId) return;
+  if (cleanId === myId) {
+    setStatus("ບໍ່ສາມາດເພີ່ມ ID ຂອງຕົວເອງເປັນເພື່ອນໄດ້");
+    return;
+  }
+
+  const current = new Set(getSavedFriends());
+  current.add(cleanId);
+  const list = Array.from(current);
+  localStorage.setItem(FRIENDS_STORAGE_KEY, JSON.stringify(list));
+
+  if (myId) {
+    await db.collection("friends").doc(myId).set({
+      userId: myId,
+      friendIds: list,
+      updatedAt: Date.now()
+    }, { merge: true }).catch(() => {});
+  }
+
+  renderFriendsList();
+  renderGroupMemberChips();
+  setStatus(`ເພີ່ມເພື່ອນ ID "${cleanId}" ແລ້ວ`);
+}
+
+async function syncFriendsFromCloud(myId) {
+  if (!myId) return;
+  try {
+    const doc = await db.collection("friends").doc(myId).get();
+    if (doc.exists && Array.isArray(doc.data().friendIds)) {
+      const merged = Array.from(new Set([...getSavedFriends(), ...doc.data().friendIds.map(String)]));
+      localStorage.setItem(FRIENDS_STORAGE_KEY, JSON.stringify(merged));
+    }
+  } catch (_) {}
+  renderFriendsList();
+  renderGroupMemberChips();
+}
+
+async function searchUserByExactId() {
+  const input = document.getElementById("searchFriendInput");
+  const box = document.getElementById("searchResultBox");
+  const queryId = (input?.value || "").trim();
+  if (!box) return;
+
+  if (!queryId) {
+    box.innerHTML = "";
+    setStatus("ກະລຸນາປ້ອນ ID ທີ່ຕ້ອງການຄົ້ນຫາ");
+    return;
+  }
+
+  box.innerHTML = `<div class="search-result-card"><span class="hint-text">ກຳລັງຄົ້ນຫາ ID "${escapeHtml(queryId)}"...</span></div>`;
+
+  try {
+    const doc = await db.collection("users").doc(queryId).get();
+    if (!doc.exists) {
+      box.innerHTML = `<div class="search-result-card"><span class="hint-text">ບໍ່ພົບຜູ້ໃຊ້ ID "${escapeHtml(queryId)}"</span></div>`;
+      return;
+    }
+
+    const d = doc.data();
+    const photoUrl = String(d.photoUrl || "");
+    peerAvatarCache[queryId] = photoUrl;
+    const isOnline = Boolean(d.online) && (Date.now() - Number(d.lastSeen || 0) < 90000);
+    const alreadyFriend = getSavedFriends().includes(queryId);
+
+    const avatarHtml = photoUrl
+      ? `<div class="avatar-circle sm"><img src="${escapeAttr(photoUrl)}" alt="avatar" /></div>`
+      : `<div class="avatar-circle sm">${escapeHtml(getAvatarInitial(queryId))}</div>`;
+
+    box.innerHTML = `
+      <div class="search-result-card">
+        <div class="contact-left">
+          ${avatarHtml}
+          <div>
+            <div class="contact-name">ID: ${escapeHtml(queryId)}</div>
+            <div class="presence-text ${isOnline ? "online-dot" : "offline-dot"}">
+              ${isOnline ? "● ອອນລາຍຢູ່" : "○ " + formatOfflineDuration(d.lastSeen || d.updatedAt)}
+            </div>
+          </div>
+        </div>
+        <button class="btn-call" type="button" onclick="addFriendById('${escapeAttr(queryId)}')">
+          ${alreadyFriend ? "✓ ເພີ່ມແລ້ວ" : "+ ເພີ່ມເພື່ອນ"}
+        </button>
+      </div>
+    `;
+  } catch (err) {
+    box.innerHTML = `<div class="search-result-card"><span class="hint-text">ຄົ້ນຫາບໍ່ໄດ້: ${escapeHtml(err.message)}</span></div>`;
+  }
+}
+
+function renderFriendsList() {
+  const listEl = document.getElementById("contactList");
+  if (!listEl) return;
+  const friends = getSavedFriends();
+  const currentTarget = activePeerId || getTargetIdValue();
+
+  if (!friends.length) {
+    listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີເພື່ອນ — ຄົ້ນ ID ແລ້ວກົດເພີ່ມເພື່ອນ</div>`;
+    return;
+  }
+
+  listEl.innerHTML = "";
+  friends.forEach((uid) => {
+    const cachedPhoto = peerAvatarCache[uid] || "";
+    const avatarHtml = cachedPhoto
+      ? `<div class="avatar-circle sm"><img src="${escapeAttr(cachedPhoto)}" alt="avatar" /></div>`
+      : `<div class="avatar-circle sm">${escapeHtml(getAvatarInitial(uid))}</div>`;
+
+    const div = document.createElement("div");
+    div.className = `contact-item ${uid === currentTarget ? "active" : ""}`;
+    div.onclick = () => selectPersonToChat(uid);
+    div.innerHTML = `
+      <div class="contact-left">
+        ${avatarHtml}
+        <div>
+          <div class="contact-name">ID: ${escapeHtml(uid)}</div>
+          <div class="hint-text">ເພື່ອນທີ່ເພີ່ມໄວ້</div>
+        </div>
+      </div>
+      <span class="badge">${uid === currentTarget ? "ເລືອກແລ້ວ" : "ເຂົ້າແຊັດ"}</span>
+    `;
+    listEl.appendChild(div);
+
+    if (!Object.prototype.hasOwnProperty.call(peerAvatarCache, uid)) {
+      loadPeerAvatar(uid).then((url) => {
+        if (url) renderFriendsList();
+      });
+    }
+  });
+}
+
+/* ================= ເມນູກຸ່ມແຊັດ & ສ້າງກຸ່ມແຊັດ ================= */
+function renderGroupMemberChips() {
+  const container = document.getElementById("groupMemberChips");
+  if (!container) return;
+  const candidates = Array.from(new Set([...getSavedFriends(), ...Array.from(selectedGroupMembers)]));
+
+  if (!candidates.length) {
+    container.innerHTML = `<span class="hint-text">ຍັງບໍ່ມີ ID ເພື່ອນ — ປ້ອນ ID ດ້ານເທິງເພື່ອເພີ່ມເຂົ້າກຸ່ມ</span>`;
+    return;
+  }
+
+  container.innerHTML = "";
+  candidates.forEach((uid) => {
+    const active = selectedGroupMembers.has(uid);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `member-chip ${active ? "selected" : ""}`;
+    chip.textContent = `${active ? "✓ " : "+ "}${uid}`;
+    chip.onclick = () => {
+      if (selectedGroupMembers.has(uid)) {
+        selectedGroupMembers.delete(uid);
+      } else {
+        selectedGroupMembers.add(uid);
+      }
+      renderGroupMemberChips();
+    };
+    container.appendChild(chip);
+  });
+}
+
+function addExtraGroupMemberChip() {
+  const input = document.getElementById("extraGroupMemberInput");
+  const uid = (input?.value || "").trim();
+  const myId = getMyIdValue();
+  if (!uid) return;
+  if (uid === myId) {
+    setStatus("ID ຂອງທ່ານຢູ່ໃນກຸ່ມອັດຕະໂນມັດແລ້ວ");
+    return;
+  }
+  selectedGroupMembers.add(uid);
+  if (input) input.value = "";
+  renderGroupMemberChips();
+}
+
+async function createNewChatGroup() {
+  const myId = getMyIdValue();
+  if (!myId) {
+    setStatus("ກະລຸນາຜູກ ID ຂອງທ່ານກ່ອນສ້າງກຸ່ມ");
+    return;
+  }
+
+  const nameInput = document.getElementById("newGroupNameInput");
+  const groupName = (nameInput?.value || "").trim() || `ກຸ່ມຂອງ ${myId}`;
+  const members = Array.from(new Set([myId, ...Array.from(selectedGroupMembers)]));
+
+  if (members.length < 2) {
+    setStatus("ກະລຸນາເລືອກ ຫຼື ປ້ອນ ID ສະມາຊິກຢ່າງໜ້ອຍ 1 ຄົນ");
+    return;
+  }
+
+  const groupId = "grp_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+  await db.collection("chat_groups").doc(groupId).set({
+    groupId,
+    name: groupName,
+    createdBy: myId,
+    members,
+    createdAt: Date.now()
+  });
+
+  if (nameInput) nameInput.value = "";
+  selectedGroupMembers.clear();
+  renderGroupMemberChips();
+  setStatus(`ສ້າງກຸ່ມ "${groupName}" ສຳເລັດແລ້ວ`);
+  openGroupChatRoom(groupId, groupName, members.length);
+}
+
+function listenMyGroups() {
+  const myId = getMyIdValue();
+  const listEl = document.getElementById("groupList");
+  if (!listEl) return;
+
+  if (!myId) {
+    listEl.innerHTML = `<div class="chat-empty">ກະລຸນາຜູກ ID ກ່ອນເພື່ອເບິ່ງກຸ່ມແຊັດ</div>`;
+    return;
+  }
+
+  if (groupsListUnsub) {
+    groupsListUnsub();
+    groupsListUnsub = null;
+  }
+
+  groupsListUnsub = db.collection("chat_groups")
+    .where("members", "array-contains", myId)
+    .onSnapshot((snap) => {
+      const items = [];
+      snap.forEach((doc) => {
+        const g = doc.data();
+        items.push({
+          groupId: g.groupId || doc.id,
+          name: g.name || "ກຸ່ມແຊັດ",
+          members: Array.isArray(g.members) ? g.members : [],
+          createdAt: g.createdAt || 0
+        });
+      });
+
+      items.sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+
+      if (!items.length) {
+        listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີກຸ່ມແຊັດ — ສ້າງກຸ່ມໃໝ່ດ້ານເທິງໄດ້ເລີຍ</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      items.forEach((grp) => {
+        const div = document.createElement("div");
+        div.className = `group-item ${grp.groupId === activeGroupId ? "active" : ""}`;
+        div.onclick = () => openGroupChatRoom(grp.groupId, grp.name, grp.members.length);
+        div.innerHTML = `
+          <div>
+            <div class="contact-name">👥 ${escapeHtml(grp.name)}</div>
+            <div class="hint-text">ສະມາຊິກ ${grp.members.length} ຄົນ</div>
+          </div>
+          <span class="badge">ເຂົ້າກຸ່ມ</span>
+        `;
+        listEl.appendChild(div);
+      });
+    });
+}
+
+function openGroupChatRoom(groupId, groupName, memberCount = 0) {
+  activeGroupId = groupId;
+  activeGroupName = groupName;
+  activePeerId = "";
+
+  const titleEl = document.getElementById("chatPeerTitle");
+  const presEl = document.getElementById("chatPeerPresence");
+  renderAvatarElement(document.getElementById("chatHeaderAvatar"), "", groupName || "G");
+  if (titleEl) titleEl.textContent = `👥 ${groupName}`;
+  if (presEl) {
+    presEl.className = "presence-text online-dot";
+    presEl.textContent = `● ກຸ່ມແຊັດ (${memberCount || ""} ສະມາຊິກ)`;
+  }
+
+  if (peerPresenceUnsub) {
+    peerPresenceUnsub();
+    peerPresenceUnsub = null;
+  }
+
+  syncChatChannel();
+  applyChatFullscreenState(true);
+  markMessagesAsRead();
+}
+
+/* ================= Call Logs ================= */
 function getCallLogs() {
   try {
     const raw = localStorage.getItem(CALL_LOGS_STORAGE_KEY);
@@ -210,6 +798,7 @@ function renderCallLogs() {
     div.onclick = () => {
       document.getElementById("targetId").value = item.peerId;
       activePeerId = item.peerId;
+      activeGroupId = null;
       onIdentityChange();
       startDirectCall();
     };
@@ -247,6 +836,7 @@ function lockMyIdInputUI(lockedId) {
     saveBtn.disabled = true;
     saveBtn.style.display = "none";
   }
+  syncMyAvatarUI();
 }
 
 async function initSingleIdDeviceLock() {
@@ -265,10 +855,11 @@ async function initSingleIdDeviceLock() {
       localStorage.setItem("vong_call_my_id", boundId);
       lockMyIdInputUI(boundId);
       await saveUserToFirestore(boundId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
+      await syncFriendsFromCloud(boundId);
       listenForIncomingCalls(boundId);
-      listenUsersList();
+      listenMyGroups();
       syncChatChannel();
-      setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${boundId}" ແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
+      setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${boundId}" ແລ້ວ`);
       return;
     }
 
@@ -280,14 +871,16 @@ async function initSingleIdDeviceLock() {
       }, { merge: true });
       lockMyIdInputUI(localLockedId);
       await saveUserToFirestore(localLockedId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
+      await syncFriendsFromCloud(localLockedId);
       listenForIncomingCalls(localLockedId);
-      listenUsersList();
+      listenMyGroups();
       syncChatChannel();
-      setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${localLockedId}" ແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
+      setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${localLockedId}" ແລ້ວ`);
     }
   } catch (_) {
     if (localLockedId) {
       lockMyIdInputUI(localLockedId);
+      renderFriendsList();
       setStatus(`ເຄື່ອງນີ້ຖືກລັອກ ID "${localLockedId}" ແລ້ວ`);
     }
   }
@@ -299,52 +892,57 @@ function applyChatFullscreenState(isFullscreenChat) {
   const chromeBottom = document.getElementById("chromeBottom");
   const callSection = document.getElementById("callSection");
   const chatMenuSection = document.getElementById("chatMenuSection");
+  const groupMenuSection = document.getElementById("groupMenuSection");
   const chatRoomSection = document.getElementById("chatRoomSection");
 
   if (shell) shell.classList.toggle("chat-fullscreen-mode", Boolean(isFullscreenChat));
   if (chromeTop) chromeTop.style.display = isFullscreenChat ? "none" : "flex";
   if (chromeBottom) chromeBottom.style.display = isFullscreenChat ? "none" : "flex";
   if (callSection) callSection.style.display = "none";
-  if (chatMenuSection) chatMenuSection.style.display = isFullscreenChat ? "none" : "flex";
+  if (chatMenuSection) chatMenuSection.style.display = "none";
+  if (groupMenuSection) groupMenuSection.style.display = "none";
   if (chatRoomSection) chatRoomSection.style.display = isFullscreenChat ? "flex" : "none";
 }
 
 function switchMainTab(tab) {
-  const isCall = tab === "call";
-  document.getElementById("tabCall").classList.toggle("active", isCall);
-  document.getElementById("tabChat").classList.toggle("active", !isCall);
+  currentMainTab = tab;
+  document.getElementById("tabCall")?.classList.toggle("active", tab === "call");
+  document.getElementById("tabChat")?.classList.toggle("active", tab === "chat");
+  document.getElementById("tabGroup")?.classList.toggle("active", tab === "group");
 
   const shell = document.getElementById("appShell");
   const chromeTop = document.getElementById("chromeTop");
   const chromeBottom = document.getElementById("chromeBottom");
   const callSection = document.getElementById("callSection");
   const chatMenuSection = document.getElementById("chatMenuSection");
+  const groupMenuSection = document.getElementById("groupMenuSection");
   const chatRoomSection = document.getElementById("chatRoomSection");
 
   if (shell) shell.classList.remove("chat-fullscreen-mode");
   if (chromeTop) chromeTop.style.display = "flex";
   if (chromeBottom) chromeBottom.style.display = "flex";
 
-  if (isCall) {
-    callSection.style.display = "flex";
-    chatMenuSection.style.display = "none";
-    chatRoomSection.style.display = "none";
-  } else {
-    callSection.style.display = "none";
-    chatMenuSection.style.display = "flex";
-    chatRoomSection.style.display = "none";
-    listenUsersList();
+  if (callSection) callSection.style.display = tab === "call" ? "flex" : "none";
+  if (chatMenuSection) chatMenuSection.style.display = tab === "chat" ? "flex" : "none";
+  if (groupMenuSection) groupMenuSection.style.display = tab === "group" ? "flex" : "none";
+  if (chatRoomSection) chatRoomSection.style.display = "none";
+
+  if (tab === "chat") {
+    renderFriendsList();
+  } else if (tab === "group") {
+    renderGroupMemberChips();
+    listenMyGroups();
   }
 }
 
 function openChatMenuDuringCall() {
   switchMainTab("chat");
-  setStatus("ເປີດເມນູແຊັດແລ້ວ — ເລືອກຄົນເພື່ອເຂົ້າຫ້ອງແຊັດເຕັມຈໍ");
+  setStatus("ເປີດເມນູແຊັດແລ້ວ — ຄົ້ນ ID ເພື່ອເພີ່ມເພື່ອນ ຫຼື ເລືອກເພື່ອນເພື່ອແຊັດ");
 }
 
 function exitFullscreenChatToMenu() {
   applyChatFullscreenState(false);
-  listenUsersList();
+  switchMainTab(activeGroupId ? "group" : "chat");
 }
 
 function renderVideoStageLayout() {
@@ -359,7 +957,9 @@ function renderVideoStageLayout() {
 
   if (!mainBox || !pipBox || !remoteVideo || !localVideo) return;
 
-  const facingText = localFacingMode === "environment" ? "ກ້ອງຫຼັງ" : "ກ້ອງໜ້າ";
+  const facingText = isSharingScreen
+    ? "ແຊຣ໌ໜ້າຈໍ"
+    : (localFacingMode === "environment" ? "ກ້ອງຫຼັງ" : "ກ້ອງໜ້າ");
 
   if (!isCallConnected) {
     pipBox.style.display = "none";
@@ -414,6 +1014,12 @@ function refreshInCallControlsUI(showBar) {
   const switchBtn = document.getElementById("switchFacingBtn");
   if (switchBtn) {
     switchBtn.textContent = localFacingMode === "environment" ? "⇄ ກ້ອງໜ້າ" : "⇄ ກ້ອງຫຼັງ";
+  }
+
+  const shareBtn = document.getElementById("shareScreenBtn");
+  if (shareBtn) {
+    shareBtn.textContent = isSharingScreen ? "⏹ ຢຸດແຊຣ໌" : "🖥 ແຊຣ໌ຈໍ";
+    shareBtn.classList.toggle("active-state", isSharingScreen);
   }
 }
 
@@ -475,6 +1081,7 @@ function toggleCameraVideo() {
   refreshInCallControlsUI(true);
   setStatus(isCameraOff ? "ປິດວິດີໂອແລ້ວ" : "ເປີດວິດີໂອແລ້ວ");
 }
+
 async function switchLocalCameraFacing() {
   const prevFacing = localFacingMode;
   const nextFacing = prevFacing === "user" ? "environment" : "user";
@@ -482,7 +1089,6 @@ async function switchLocalCameraFacing() {
   try {
     setStatus(nextFacing === "environment" ? "ກຳລັງປິດກ້ອງໜ້າ ແລະ ເປີດກ້ອງຫຼັງ..." : "ກຳລັງປິດກ້ອງຫຼັງ ແລະ ເປີດກ້ອງໜ້າ...");
 
-    // 1. ປິດ video track ເກົ່າກ່ອນເພື່ອປົດລັອກ hardware ກ້ອງໃນມືຖື
     if (localStream) {
       localStream.getVideoTracks().forEach((track) => {
         track.stop();
@@ -491,7 +1097,6 @@ async function switchLocalCameraFacing() {
 
     await new Promise((resolve) => setTimeout(resolve, 120));
 
-    // 2. ລອງເປີດກ້ອງໃໝ່ (ລອງແບບ exact ກ່ອນ ແລ້ວ fallback ເປັນ ideal)
     let nextVideoStream = null;
     try {
       nextVideoStream = await navigator.mediaDevices.getUserMedia({
@@ -511,20 +1116,18 @@ async function switchLocalCameraFacing() {
     }
     newVideoTrack.enabled = !isCameraOff;
 
-    // 3. ປ່ຽນ track ໃນ WebRTC PeerConnection
-    if (peerConnection) {
+    if (peerConnection && !isSharingScreen) {
       const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
       if (videoSender) {
         await videoSender.replaceTrack(newVideoTrack);
       }
     }
 
-    // 4. ອັບເດດ localStream ໂດຍຮັກສາ audio track ເດີມໄວ້
     const audioTracks = localStream ? localStream.getAudioTracks() : [];
     localStream = new MediaStream([...audioTracks, newVideoTrack]);
 
     const localVideoEl = document.getElementById("localVideo");
-    if (localVideoEl) {
+    if (localVideoEl && !isSharingScreen) {
       localVideoEl.srcObject = localStream;
     }
 
@@ -533,7 +1136,6 @@ async function switchLocalCameraFacing() {
     refreshInCallControlsUI(true);
     setStatus(localFacingMode === "environment" ? "ສະຫຼັບເປັນກ້ອງຫຼັງແລ້ວ" : "ສະຫຼັບເປັນກ້ອງໜ້າແລ້ວ");
   } catch (err) {
-    // 5. ຖ້າເປີດກ້ອງໃໝ່ບໍ່ໄດ້ ໃຫ້ກັບໄປເປີດກ້ອງເດີມຄືນ
     try {
       const fallbackStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: prevFacing } },
@@ -542,7 +1144,7 @@ async function switchLocalCameraFacing() {
       const fallbackTrack = fallbackStream.getVideoTracks()[0];
       if (fallbackTrack) {
         fallbackTrack.enabled = !isCameraOff;
-        if (peerConnection) {
+        if (peerConnection && !isSharingScreen) {
           const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
           if (videoSender) {
             await videoSender.replaceTrack(fallbackTrack);
@@ -551,7 +1153,7 @@ async function switchLocalCameraFacing() {
         const audioTracks = localStream ? localStream.getAudioTracks() : [];
         localStream = new MediaStream([...audioTracks, fallbackTrack]);
         const localVideoEl = document.getElementById("localVideo");
-        if (localVideoEl) localVideoEl.srcObject = localStream;
+        if (localVideoEl && !isSharingScreen) localVideoEl.srcObject = localStream;
       }
     } catch (_) {}
 
@@ -561,6 +1163,7 @@ async function switchLocalCameraFacing() {
     setStatus(`ສະຫຼັບກ້ອງບໍ່ໄດ້: ${err.message}`);
   }
 }
+
 function setCallState(inCall, connected = false) {
   const badge = document.getElementById("callStateBadge");
   const callStage = document.getElementById("callStage");
@@ -575,12 +1178,15 @@ function setCallState(inCall, connected = false) {
 
   if (inCall) {
     isCallConnected = Boolean(connected);
+    if (isCallConnected && !callTimerInterval) {
+      startCallTimer(Date.now());
+    }
     if (badge) {
       badge.textContent = isCallConnected ? "ກຳລັງລົມສາຍ" : "ກຳລັງໂທ...";
       badge.style.background = isCallConnected
         ? "rgba(22, 163, 74, 0.24)"
         : "rgba(245, 158, 11, 0.24)";
-      badge.style.color = isCallConnected ? "#86efac" : "#fcd34d";
+      badge.style.color = isCallConnected ? "#4ade80" : "#fcd34d";
       badge.style.borderColor = isCallConnected
         ? "rgba(22, 163, 74, 0.5)"
         : "rgba(245, 158, 11, 0.5)";
@@ -589,12 +1195,13 @@ function setCallState(inCall, connected = false) {
     if (shell) shell.scrollTop = 0;
     renderVideoStageLayout();
   } else {
+    stopCallTimer();
     isCallConnected = false;
     if (badge) {
       badge.textContent = "ນອກສາຍ";
       badge.style.background = "rgba(59, 130, 246, 0.2)";
-      badge.style.color = "#93c5fd";
-      badge.style.borderColor = "rgba(59, 130, 246, 0.4)";
+      badge.style.color = "var(--text)";
+      badge.style.borderColor = "var(--border)";
     }
     isHandRaised = false;
     isMicMuted = false;
@@ -603,9 +1210,9 @@ function setCallState(inCall, connected = false) {
     renderVideoStageLayout();
     updateRemoteHandUI(false);
   }
-
   refreshInCallControlsUI(Boolean(inCall));
 }
+
 function updateTokenDisplay(token) {
   const el = document.getElementById("tokenInfo");
   if (el) {
@@ -643,54 +1250,9 @@ function formatOfflineDuration(lastSeenMs) {
   return `ອອບລາຍ ${days} ມື້ທີ່ຜ່ານມາ`;
 }
 
-function listenUsersList() {
-  if (usersListUnsub) usersListUnsub();
-  usersListUnsub = db.collection("users").limit(50).onSnapshot((snap) => {
-    const myId = getMyIdValue();
-    const currentTarget = activePeerId || getTargetIdValue();
-    const listEl = document.getElementById("contactList");
-    if (!listEl) return;
-    const items = [];
-
-    snap.forEach((doc) => {
-      const u = doc.data();
-      const uid = String(u.userId || doc.id);
-      if (!uid || uid === myId) return;
-      const isOnline = Boolean(u.online) && (Date.now() - Number(u.lastSeen || 0) < 90000);
-      items.push({
-        uid,
-        isOnline,
-        lastSeen: u.lastSeen || u.updatedAt || 0
-      });
-    });
-
-    items.sort((a, b) => Number(b.isOnline) - Number(a.isOnline) || Number(b.lastSeen) - Number(a.lastSeen));
-
-    if (!items.length) {
-      listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີຜູ້ໃຊ້ອື່ນໃນລະບົບ</div>`;
-      return;
-    }
-
-    listEl.innerHTML = "";
-    items.forEach((item) => {
-      const div = document.createElement("div");
-      div.className = `contact-item ${item.uid === currentTarget ? "active" : ""}`;
-      div.onclick = () => selectPersonToChat(item.uid);
-      div.innerHTML = `
-        <div>
-          <div class="contact-name">ID: ${escapeHtml(item.uid)}</div>
-          <div class="presence-text ${item.isOnline ? "online-dot" : "offline-dot"}">
-            ${item.isOnline ? "● ອອນລາຍຢູ່" : "○ " + formatOfflineDuration(item.lastSeen)}
-          </div>
-        </div>
-        <span class="badge">${item.uid === currentTarget ? "ເລືອກແລ້ວ" : "ເຂົ້າແຊັດ"}</span>
-      `;
-      listEl.appendChild(div);
-    });
-  });
-}
-
 function selectPersonToChat(peerId) {
+  activeGroupId = null;
+  activeGroupName = "";
   activePeerId = peerId;
   document.getElementById("targetId").value = peerId;
   listenPeerPresence(activePeerId);
@@ -709,13 +1271,16 @@ function listenPeerPresence(peerId) {
   const presEl = document.getElementById("chatPeerPresence");
 
   if (!peerId) {
+    renderAvatarElement(document.getElementById("chatHeaderAvatar"), "", "U");
     titleEl.textContent = "ຫ້ອງແຊັດ";
     presEl.className = "presence-text offline-dot";
-    presEl.textContent = "ຍັງບໍ່ໄດ້ເລືອກຄົນແຊັດ";
+    presEl.textContent = "ຍັງບໍ່ໄດ້ເລືອກຄົນ/ກຸ່ມ";
     return;
   }
 
   titleEl.textContent = `ຫ້ອງແຊັດ · ID ${peerId}`;
+  renderAvatarElement(document.getElementById("chatHeaderAvatar"), peerAvatarCache[peerId] || "", peerId);
+
   peerPresenceUnsub = db.collection("users").doc(peerId).onSnapshot((doc) => {
     if (!doc.exists) {
       presEl.className = "presence-text offline-dot";
@@ -723,6 +1288,10 @@ function listenPeerPresence(peerId) {
       return;
     }
     const d = doc.data();
+    const photoUrl = String(d.photoUrl || "");
+    peerAvatarCache[peerId] = photoUrl;
+    renderAvatarElement(document.getElementById("chatHeaderAvatar"), photoUrl, peerId);
+
     const isOnline = Boolean(d.online) && (Date.now() - Number(d.lastSeen || 0) < 90000);
     if (isOnline) {
       presEl.className = "presence-text online-dot";
@@ -736,6 +1305,7 @@ function listenPeerPresence(peerId) {
 
 function resolveChatKey() {
   if (currentRoomId) return `call_${currentRoomId}`;
+  if (activeGroupId) return `group_${activeGroupId}`;
   const myId = getMyIdValue();
   const peerId = activePeerId || getTargetIdValue();
   if (!myId || !peerId) return null;
@@ -745,10 +1315,13 @@ function resolveChatKey() {
 
 function onIdentityChange() {
   const peerId = getTargetIdValue();
-  if (peerId) activePeerId = peerId;
+  if (peerId) {
+    activePeerId = peerId;
+    activeGroupId = null;
+  }
   listenPeerPresence(activePeerId);
   syncChatChannel();
-  listenUsersList();
+  renderFriendsList();
 }
 
 async function markMessagesAsRead() {
@@ -783,8 +1356,10 @@ async function markMessagesAsRead() {
 
 function syncChatChannel() {
   const nextKey = resolveChatKey();
-  const peerId = activePeerId || getTargetIdValue();
-  listenPeerPresence(peerId);
+  const peerId = activeGroupId ? "" : (activePeerId || getTargetIdValue());
+  if (!activeGroupId) {
+    listenPeerPresence(peerId);
+  }
 
   if (nextKey === activeChatKey) {
     markMessagesAsRead();
@@ -801,7 +1376,7 @@ function syncChatChannel() {
   typingEl.textContent = "";
 
   if (!activeChatKey) {
-    listEl.innerHTML = `<div class="chat-empty">ເລືອກຄົນໃນເມນູແຊັດເພື່ອເລີ່ມແຊັດ</div>`;
+    listEl.innerHTML = `<div class="chat-empty">ເລືອກເພື່ອນ ຫຼື ກຸ່ມແຊັດເພື່ອເລີ່ມສົນທະນາ</div>`;
     return;
   }
 
@@ -837,6 +1412,19 @@ function syncChatChannel() {
           hasUnreadFromPeer = true;
         }
 
+        const senderId = m.senderId || "ປາຍທາງ";
+        const avatarUrl = isMe ? currentMyAvatarUrl : (peerAvatarCache[senderId] || "");
+        if (!isMe && senderId !== "ປາຍທາງ" && !Object.prototype.hasOwnProperty.call(peerAvatarCache, senderId)) {
+          loadPeerAvatar(senderId);
+        }
+
+        const rowDiv = document.createElement("div");
+        rowDiv.className = `msg-row ${isMe ? "me" : "other"}`;
+
+        const avatarDiv = document.createElement("div");
+        avatarDiv.className = "avatar-circle sm";
+        renderAvatarElement(avatarDiv, avatarUrl, senderId);
+
         const div = document.createElement("div");
         div.className = `msg ${isMe ? "me" : "other"}`;
 
@@ -866,16 +1454,18 @@ function syncChatChannel() {
           bodyHtml = `<div>${escapeHtml(m.text || "")}</div>`;
         }
 
-        const readHtml = isMe
+        const readHtml = isMe && !activeGroupId
           ? `<div class="msg-read-status ${m.readByPeer ? "seen" : ""}">${m.readByPeer ? "✓✓ ອ່ານແລ້ວ" : "✓ ສົ່ງແລ້ວ"}</div>`
           : "";
 
         div.innerHTML = `
-          <div class="msg-meta">${isMe ? "ຂ້ອຍ" : escapeHtml(m.senderId || "ປາຍທາງ")} · ${timeStr}</div>
+          <div class="msg-meta">${isMe ? "ຂ້ອຍ" : escapeHtml(senderId)} · ${timeStr}</div>
           ${bodyHtml}
           ${readHtml}
         `;
-        listEl.appendChild(div);
+        rowDiv.appendChild(avatarDiv);
+        rowDiv.appendChild(div);
+        listEl.appendChild(rowDiv);
       });
 
       typingEl.textContent = latestTypingText;
@@ -901,9 +1491,9 @@ function escapeAttr(str) {
 
 async function notifyTyping() {
   const myId = getMyIdValue();
-  const peerId = activePeerId || getTargetIdValue();
+  const peerId = activeGroupId ? "" : (activePeerId || getTargetIdValue());
   syncChatChannel();
-  if (!activeChatKey || !myId || !peerId) return;
+  if (!activeChatKey || !myId) return;
 
   clearTimeout(typingTimeout);
   typingTimeout = setTimeout(() => {}, 1500);
@@ -915,6 +1505,7 @@ async function notifyTyping() {
       kind: "typing_ping",
       senderId: myId,
       receiverId: peerId,
+      groupId: activeGroupId || "",
       readByPeer: true,
       createdAt: Date.now()
     }).catch(() => {});
@@ -922,13 +1513,13 @@ async function notifyTyping() {
 
 async function writeMessage(payload) {
   const myId = getMyIdValue();
-  const peerId = activePeerId || getTargetIdValue();
+  const peerId = activeGroupId ? "" : (activePeerId || getTargetIdValue());
   if (!myId) {
     setStatus("ກະລຸນາຜູກ ID ຂອງທ່ານກ່ອນ");
     return false;
   }
-  if (!currentRoomId && !peerId) {
-    setStatus("ກະລຸນາເລືອກຄົນໃນເມນູແຊັດ ຫຼື ປ້ອນ ID ປາຍທາງກ່ອນ");
+  if (!currentRoomId && !activeGroupId && !peerId) {
+    setStatus("ກະລຸນາເລືອກເພື່ອນ ຫຼື ກຸ່ມແຊັດກ່ອນ");
     return false;
   }
   syncChatChannel();
@@ -940,6 +1531,7 @@ async function writeMessage(payload) {
     .add({
       senderId: myId,
       receiverId: peerId || "",
+      groupId: activeGroupId || "",
       roomId: currentRoomId || "",
       readByPeer: false,
       readAt: null,
@@ -1016,9 +1608,9 @@ function stopPhotoCameraStream() {
 
 async function openCameraModal() {
   const myId = getMyIdValue();
-  const peerId = activePeerId || getTargetIdValue();
-  if (!myId || (!currentRoomId && !peerId)) {
-    setStatus("ກະລຸນາຜູກ ID ຂອງທ່ານ ແລະ ເລືອກ ID ປາຍທາງກ່ອນເປີດກ້ອງ");
+  const peerId = activeGroupId ? "" : (activePeerId || getTargetIdValue());
+  if (!myId || (!currentRoomId && !activeGroupId && !peerId)) {
+    setStatus("ກະລຸນາຜູກ ID ຂອງທ່ານ ແລະ ເລືອກເພື່ອນ/ກຸ່ມກ່ອນເປີດກ້ອງ");
     return;
   }
 
@@ -1167,6 +1759,7 @@ async function saveUserToFirestore(myId, token, isOnline = true) {
     userId: myId,
     deviceId: currentDeviceId,
     online: Boolean(isOnline),
+    photoUrl: currentMyAvatarUrl || "",
     lastSeen: Date.now(),
     updatedAt: Date.now()
   };
@@ -1198,7 +1791,7 @@ async function saveMyId() {
   const alreadyLocked = (localStorage.getItem(LOCKED_MY_ID_STORAGE_KEY) || "").trim();
   if (alreadyLocked) {
     lockMyIdInputUI(alreadyLocked);
-    setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${alreadyLocked}" ແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
+    setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${alreadyLocked}" ແລ້ວ`);
     return;
   }
 
@@ -1238,10 +1831,11 @@ async function saveMyId() {
 
   const token = currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "";
   await saveUserToFirestore(myId, token, true);
+  await syncFriendsFromCloud(myId);
   listenForIncomingCalls(myId);
-  listenUsersList();
+  listenMyGroups();
   syncChatChannel();
-  setStatus(`ຜູກ ID "${myId}" ກັບເຄື່ອງນີ້ສຳເລັດແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
+  setStatus(`ຜູກ ID "${myId}" ກັບເຄື່ອງນີ້ສຳເລັດແລ້ວ`);
 }
 
 function listenForIncomingCalls(myId) {
@@ -1370,6 +1964,7 @@ async function startDirectCall() {
     }
 
     activePeerId = targetId;
+    activeGroupId = null;
     isCallerRole = true;
     addCallLogEntry("outgoing", targetId);
     await saveUserToFirestore(callerId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
@@ -1503,6 +2098,7 @@ function manualJoinCurrentInput() {
 }
 
 function cleanupPeerOnly() {
+  stopScreenShare(false);
   if (callDocUnsub) { callDocUnsub(); callDocUnsub = null; }
   if (remoteCandidatesUnsub) { remoteCandidatesUnsub(); remoteCandidatesUnsub = null; }
   if (peerConnection) {
@@ -1537,6 +2133,9 @@ async function hangUpCall() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  applyAppTheme(localStorage.getItem(THEME_STORAGE_KEY) || "dark");
+  syncMyAvatarUI();
+
   const savedToken = localStorage.getItem("vong_call_fcm_token") || "";
   currentFcmToken = savedToken;
   updateTokenDisplay(savedToken);
@@ -1545,6 +2144,8 @@ window.addEventListener("DOMContentLoaded", () => {
   setCallState(false, false);
   switchMainTab("call");
   renderCallLogs();
+  renderFriendsList();
+  renderGroupMemberChips();
   initSingleIdDeviceLock();
 
   const params = new URLSearchParams(window.location.search);
