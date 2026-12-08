@@ -20,6 +20,21 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const storage = firebase.storage ? firebase.storage() : null;
 
+const DEVICE_ID_STORAGE_KEY = "vong_call_device_id_v1";
+const LOCKED_MY_ID_STORAGE_KEY = "vong_call_locked_my_id_v1";
+const CALL_LOGS_STORAGE_KEY = "vong_call_logs_v1";
+
+function getOrCreateDeviceId() {
+  let devId = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+  if (!devId) {
+    devId = "dev_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, devId);
+  }
+  return devId;
+}
+
+const currentDeviceId = getOrCreateDeviceId();
+
 let currentFcmToken = localStorage.getItem("vong_call_fcm_token") || "";
 let localStream = null;
 let peerConnection = null;
@@ -34,6 +49,9 @@ let isHandRaised = false;
 let isMicMuted = false;
 let isCameraOff = false;
 let isLocalMainView = false;
+let isCallConnected = false;
+
+let currentCallLogTab = "incoming";
 
 let activeChatKey = null;
 let chatMessagesUnsub = null;
@@ -99,6 +117,164 @@ function enableScreenCaptureProtection() {
 }
 enableScreenCaptureProtection();
 
+function appendDialDigit(digit) {
+  const input = document.getElementById("targetId");
+  if (!input) return;
+  input.value = `${input.value || ""}${digit}`;
+  onIdentityChange();
+}
+
+function backspaceTargetId() {
+  const input = document.getElementById("targetId");
+  if (!input) return;
+  input.value = (input.value || "").slice(0, -1);
+  onIdentityChange();
+}
+
+function clearTargetId() {
+  const input = document.getElementById("targetId");
+  if (!input) return;
+  input.value = "";
+  activePeerId = "";
+  onIdentityChange();
+}
+
+function getCallLogs() {
+  try {
+    const raw = localStorage.getItem(CALL_LOGS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      incoming: Array.isArray(parsed.incoming) ? parsed.incoming : [],
+      outgoing: Array.isArray(parsed.outgoing) ? parsed.outgoing : [],
+      missed: Array.isArray(parsed.missed) ? parsed.missed : []
+    };
+  } catch (_) {
+    return { incoming: [], outgoing: [], missed: [] };
+  }
+}
+
+function addCallLogEntry(type, peerId) {
+  if (!["incoming", "outgoing", "missed"].includes(type) || !peerId) return;
+  const logs = getCallLogs();
+  logs[type] = [{ peerId: String(peerId), timestamp: Date.now() }, ...logs[type]].slice(0, 30);
+  localStorage.setItem(CALL_LOGS_STORAGE_KEY, JSON.stringify(logs));
+  renderCallLogs();
+}
+
+function switchCallLogTab(tab) {
+  currentCallLogTab = tab;
+  document.getElementById("logTabIncoming")?.classList.toggle("active", tab === "incoming");
+  document.getElementById("logTabOutgoing")?.classList.toggle("active", tab === "outgoing");
+  document.getElementById("logTabMissed")?.classList.toggle("active", tab === "missed");
+  renderCallLogs();
+}
+
+function renderCallLogs() {
+  const listEl = document.getElementById("callLogList");
+  if (!listEl) return;
+  const logs = getCallLogs();
+  const items = logs[currentCallLogTab] || [];
+
+  if (!items.length) {
+    const labelMap = {
+      incoming: "ຍັງບໍ່ມີສາຍໂທເຂົ້າ",
+      outgoing: "ຍັງບໍ່ມີປະຫວັດໂທອອກ",
+      missed: "ຍັງບໍ່ມີສາຍບໍ່ໄດ້ຮັບ"
+    };
+    listEl.innerHTML = `<div class="chat-empty">${labelMap[currentCallLogTab] || "ຍັງບໍ່ມີປະຫວັດສາຍ"}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = "";
+  items.forEach((item) => {
+    const div = document.createElement("div");
+    div.className = "call-log-item";
+    div.onclick = () => {
+      document.getElementById("targetId").value = item.peerId;
+      activePeerId = item.peerId;
+      onIdentityChange();
+      startDirectCall();
+    };
+    const timeText = item.timestamp
+      ? new Date(item.timestamp).toLocaleString([], {
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        })
+      : "";
+    div.innerHTML = `
+      <div>
+        <div class="call-log-id">ID: ${escapeHtml(item.peerId)}</div>
+        <div class="call-log-meta">${escapeHtml(timeText)}</div>
+      </div>
+      <span class="call-log-action">📞 ໂທ</span>
+    `;
+    listEl.appendChild(div);
+  });
+}
+
+function lockMyIdInputUI(lockedId) {
+  const myIdInput = document.getElementById("myId");
+  const saveBtn = document.getElementById("saveMyIdBtn");
+
+  if (myIdInput && lockedId) {
+    myIdInput.value = lockedId;
+    myIdInput.readOnly = true;
+    myIdInput.disabled = true;
+    myIdInput.style.opacity = "0.75";
+    myIdInput.style.cursor = "not-allowed";
+  }
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.style.display = "none";
+  }
+}
+
+async function initSingleIdDeviceLock() {
+  const localLockedId = (
+    localStorage.getItem(LOCKED_MY_ID_STORAGE_KEY) ||
+    localStorage.getItem("vong_call_my_id") ||
+    ""
+  ).trim();
+  const lockRef = db.collection("device_locks").doc(currentDeviceId);
+
+  try {
+    const snap = await lockRef.get();
+    if (snap.exists && snap.data().lockedUserId) {
+      const boundId = String(snap.data().lockedUserId).trim();
+      localStorage.setItem(LOCKED_MY_ID_STORAGE_KEY, boundId);
+      localStorage.setItem("vong_call_my_id", boundId);
+      lockMyIdInputUI(boundId);
+      await saveUserToFirestore(boundId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
+      listenForIncomingCalls(boundId);
+      listenUsersList();
+      syncChatChannel();
+      setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${boundId}" ແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
+      return;
+    }
+
+    if (localLockedId) {
+      await lockRef.set({
+        deviceId: currentDeviceId,
+        lockedUserId: localLockedId,
+        lockedAt: Date.now()
+      }, { merge: true });
+      lockMyIdInputUI(localLockedId);
+      await saveUserToFirestore(localLockedId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
+      listenForIncomingCalls(localLockedId);
+      listenUsersList();
+      syncChatChannel();
+      setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${localLockedId}" ແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
+    }
+  } catch (_) {
+    if (localLockedId) {
+      lockMyIdInputUI(localLockedId);
+      setStatus(`ເຄື່ອງນີ້ຖືກລັອກ ID "${localLockedId}" ແລ້ວ`);
+    }
+  }
+}
+
 function applyChatFullscreenState(isFullscreenChat) {
   const shell = document.getElementById("appShell");
   const chromeTop = document.getElementById("chromeTop");
@@ -157,6 +333,7 @@ function swapMainAndPip(ev) {
   if (ev && typeof ev.stopPropagation === "function") {
     ev.stopPropagation();
   }
+  if (!isCallConnected) return;
   isLocalMainView = !isLocalMainView;
   renderVideoStageLayout();
 }
@@ -172,6 +349,16 @@ function renderVideoStageLayout() {
   const localHand = document.getElementById("localHandBadge");
 
   if (!mainBox || !pipBox || !remoteVideo || !localVideo) return;
+
+  if (!isCallConnected) {
+    pipBox.style.display = "none";
+    mainBox.insertBefore(localVideo, mainLabel);
+    mainBox.insertBefore(localHand, mainLabel);
+    mainLabel.textContent = "ກ້ອງເຮົາ (ລໍຖ້າຮັບສາຍ...)";
+    return;
+  }
+
+  pipBox.style.display = "block";
 
   if (isLocalMainView) {
     mainBox.insertBefore(localVideo, mainLabel);
@@ -270,14 +457,35 @@ function toggleCameraVideo() {
   setStatus(isCameraOff ? "ປິດກ້ອງແລ້ວ" : "ເປີດກ້ອງແລ້ວ");
 }
 
-function setCallState(inCall) {
+function setCallState(inCall, connected = false) {
   const badge = document.getElementById("callStateBadge");
+  const callStage = document.getElementById("callStage");
+  const dialPad = document.getElementById("dialPadSection");
+  const callLogs = document.getElementById("callLogsSection");
+
+  if (callStage) {
+    callStage.style.display = inCall ? "block" : "none";
+  }
+  if (dialPad) {
+    dialPad.style.display = inCall ? "none" : "flex";
+  }
+  if (callLogs) {
+    callLogs.style.display = inCall ? "none" : "flex";
+  }
+
   if (inCall) {
-    badge.textContent = "ກຳລັງລົມສາຍ";
-    badge.style.background = "rgba(22, 163, 74, 0.24)";
-    badge.style.color = "#86efac";
-    badge.style.borderColor = "rgba(22, 163, 74, 0.5)";
+    isCallConnected = Boolean(connected);
+    badge.textContent = isCallConnected ? "ກຳລັງລົມສາຍ" : "ກຳລັງໂທ...";
+    badge.style.background = isCallConnected
+      ? "rgba(22, 163, 74, 0.24)"
+      : "rgba(245, 158, 11, 0.24)";
+    badge.style.color = isCallConnected ? "#86efac" : "#fcd34d";
+    badge.style.borderColor = isCallConnected
+      ? "rgba(22, 163, 74, 0.5)"
+      : "rgba(245, 158, 11, 0.5)";
+    renderVideoStageLayout();
   } else {
+    isCallConnected = false;
     badge.textContent = "ນອກສາຍ";
     badge.style.background = "rgba(59, 130, 246, 0.2)";
     badge.style.color = "#93c5fd";
@@ -300,11 +508,16 @@ function updateTokenDisplay(token) {
 }
 
 function getMyIdValue() {
-  return (document.getElementById("myId").value || localStorage.getItem("vong_call_my_id") || "").trim();
+  return (
+    document.getElementById("myId")?.value ||
+    localStorage.getItem(LOCKED_MY_ID_STORAGE_KEY) ||
+    localStorage.getItem("vong_call_my_id") ||
+    ""
+  ).trim();
 }
 
 function getTargetIdValue() {
-  return (document.getElementById("targetId").value || "").trim();
+  return (document.getElementById("targetId")?.value || "").trim();
 }
 
 function formatOfflineDuration(lastSeenMs) {
@@ -605,7 +818,7 @@ async function writeMessage(payload) {
   const myId = getMyIdValue();
   const peerId = activePeerId || getTargetIdValue();
   if (!myId) {
-    setStatus("ກະລຸນາປ້ອນ ແລະ ບັນທຶກ ID ຂອງທ່ານກ່ອນ");
+    setStatus("ກະລຸນາຜູກ ID ຂອງທ່ານກ່ອນ");
     return false;
   }
   if (!currentRoomId && !peerId) {
@@ -699,7 +912,7 @@ async function openCameraModal() {
   const myId = getMyIdValue();
   const peerId = activePeerId || getTargetIdValue();
   if (!myId || (!currentRoomId && !peerId)) {
-    setStatus("ກະລຸນາບັນທຶກ ID ຂອງທ່ານ ແລະ ເລືອກ ID ປາຍທາງກ່ອນເປີດກ້ອງ");
+    setStatus("ກະລຸນາຜູກ ID ຂອງທ່ານ ແລະ ເລືອກ ID ປາຍທາງກ່ອນເປີດກ້ອງ");
     return;
   }
 
@@ -839,13 +1052,14 @@ window.onNativeFcmToken = function (token) {
 
   const myId = getMyIdValue();
   if (myId) {
-    saveUserToFirestore(myId, token);
+    saveUserToFirestore(myId, token, true);
   }
 };
 
 async function saveUserToFirestore(myId, token, isOnline = true) {
   const payload = {
     userId: myId,
+    deviceId: currentDeviceId,
     online: Boolean(isOnline),
     lastSeen: Date.now(),
     updatedAt: Date.now()
@@ -875,18 +1089,53 @@ window.addEventListener("beforeunload", () => {
 });
 
 async function saveMyId() {
-  const myId = document.getElementById("myId").value.trim();
-  if (!myId) {
-    setStatus("ກະລຸນາປ້ອນ ID ຂອງທ່ານກ່ອນ");
+  const alreadyLocked = (localStorage.getItem(LOCKED_MY_ID_STORAGE_KEY) || "").trim();
+  if (alreadyLocked) {
+    lockMyIdInputUI(alreadyLocked);
+    setStatus(`ເຄື່ອງນີ້ຜູກກັບ ID "${alreadyLocked}" ແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
     return;
   }
+
+  const myIdInput = document.getElementById("myId");
+  const myId = (myIdInput?.value || "").trim();
+  if (!myId) {
+    setStatus("ກະລຸນາປ້ອນ ID ຂອງທ່ານກ່ອນ (ຜູກໄດ້ຄັ້ງດຽວ/ເຄື່ອງ)");
+    return;
+  }
+
+  const lockRef = db.collection("device_locks").doc(currentDeviceId);
+  const existingLock = await lockRef.get().catch(() => null);
+  if (existingLock && existingLock.exists && existingLock.data().lockedUserId) {
+    const boundId = String(existingLock.data().lockedUserId).trim();
+    localStorage.setItem(LOCKED_MY_ID_STORAGE_KEY, boundId);
+    localStorage.setItem("vong_call_my_id", boundId);
+    lockMyIdInputUI(boundId);
+    setStatus(`ເຄື່ອງນີ້ຖືກຜູກກັບ ID "${boundId}" ແລ້ວ`);
+    return;
+  }
+
+  const userDoc = await db.collection("users").doc(myId).get().catch(() => null);
+  if (userDoc && userDoc.exists && userDoc.data().deviceId && userDoc.data().deviceId !== currentDeviceId) {
+    setStatus(`ID "${myId}" ຖືກໃຊ້ງານຢູ່ເຄື່ອງອື່ນແລ້ວ — ກະລຸນາໃຊ້ ID ໃໝ່`);
+    return;
+  }
+
+  await lockRef.set({
+    deviceId: currentDeviceId,
+    lockedUserId: myId,
+    lockedAt: Date.now()
+  });
+
+  localStorage.setItem(LOCKED_MY_ID_STORAGE_KEY, myId);
   localStorage.setItem("vong_call_my_id", myId);
+  lockMyIdInputUI(myId);
+
   const token = currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "";
   await saveUserToFirestore(myId, token, true);
   listenForIncomingCalls(myId);
   listenUsersList();
   syncChatChannel();
-  setStatus(`ບັນທຶກ ID "${myId}" ສຳເລັດແລ້ວ (ອອນລາຍພ້ອມໂທ ແລະ ແຊັດ)`);
+  setStatus(`ຜູກ ID "${myId}" ກັບເຄື່ອງນີ້ສຳເລັດແລ້ວ — ບໍ່ສາມາດເພີ່ມ, ລຶບ ຫຼື ແກ້ໄຂໄດ້`);
 }
 
 function listenForIncomingCalls(myId) {
@@ -903,8 +1152,10 @@ function listenForIncomingCalls(myId) {
           if (roomId && roomId !== currentRoomId) {
             const accept = confirm(`ມີສາຍໂທເຂົ້າຈາກ ID: ${callerId}\nຕ້ອງການຮັບສາຍບໍ່?`);
             if (accept) {
+              addCallLogEntry("incoming", callerId);
               joinCallByRoomId(roomId);
             } else {
+              addCallLogEntry("missed", callerId);
               db.collection("calls").doc(roomId).update({ status: "rejected" }).catch(() => {});
             }
           }
@@ -958,9 +1209,9 @@ function createPeerConnection(roomId, isCaller) {
   pc.onconnectionstatechange = () => {
     setStatus(`ສະຖານະການເຊື່ອມຕໍ່ WebRTC: ${pc.connectionState}`);
     if (pc.connectionState === "connected") {
-      setCallState(true);
+      setCallState(true, true);
     } else if (["disconnected", "failed", "closed"].includes(pc.connectionState)) {
-      setCallState(false);
+      setCallState(false, false);
     }
   };
 
@@ -977,9 +1228,11 @@ function attachCallRoomListener(callRef, pc, targetLabel) {
     const peerHand = isCallerRole ? Boolean(data.calleeHandRaised) : Boolean(data.callerHandRaised);
     updateRemoteHandUI(peerHand, targetLabel);
 
-    if (isCallerRole && data.answer && !pc.currentRemoteDescription) {
-      await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-      setCallState(true);
+    if (isCallerRole && (data.answer || data.status === "accepted")) {
+      if (data.answer && !pc.currentRemoteDescription) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+      }
+      setCallState(true, true);
       setStatus(`ເຊື່ອມຕໍ່ສາຍກັບ ID ${targetLabel} ແລ້ວ`);
     }
     if (data.status === "rejected") {
@@ -998,7 +1251,7 @@ async function startDirectCall() {
     const targetId = getTargetIdValue();
 
     if (!callerId) {
-      setStatus("ກະລຸນາປ້ອນ ແລະ ບັນທຶກ ID ຂອງທ່ານກ່ອນ");
+      setStatus("ກະລຸນາຜູກ ID ຂອງທ່ານກ່ອນ");
       return;
     }
     if (!targetId) {
@@ -1008,7 +1261,7 @@ async function startDirectCall() {
 
     activePeerId = targetId;
     isCallerRole = true;
-    localStorage.setItem("vong_call_my_id", callerId);
+    addCallLogEntry("outgoing", targetId);
     await saveUserToFirestore(callerId, currentFcmToken || localStorage.getItem("vong_call_fcm_token") || "", true);
 
     const targetDoc = await db.collection("users").doc(targetId).get();
@@ -1019,7 +1272,7 @@ async function startDirectCall() {
 
     const roomId = `call_${callerId}_${targetId}_${Date.now()}`;
     currentRoomId = roomId;
-    setCallState(true);
+    setCallState(true, false);
     syncChatChannel();
 
     setStatus(`ກຳລັງເປີດກ້ອງ/ໄມ ແລະ ໂທຫາ ID ${targetId}...`);
@@ -1080,7 +1333,7 @@ async function joinCallByRoomId(roomId) {
     if (!roomId) return;
     currentRoomId = roomId;
     isCallerRole = false;
-    setCallState(true);
+    setCallState(true, false);
 
     setStatus(`ກຳລັງເຂົ້າສາຍຫ້ອງ ${roomId}...`);
     await ensureLocalMedia();
@@ -1115,6 +1368,8 @@ async function joinCallByRoomId(roomId) {
       answeredAt: Date.now()
     });
 
+    setCallState(true, true);
+
     remoteCandidatesUnsub = callRef.collection("callerCandidates").onSnapshot((snapCand) => {
       snapCand.docChanges().forEach(async (change) => {
         if (change.type === "added") {
@@ -1148,11 +1403,19 @@ function cleanupPeerOnly() {
     peerConnection.close();
     peerConnection = null;
   }
+  if (localStream) {
+    localStream.getTracks().forEach((track) => track.stop());
+    localStream = null;
+  }
+  const localVideo = document.getElementById("localVideo");
+  if (localVideo) localVideo.srcObject = null;
+
   const remoteVideo = document.getElementById("remoteVideo");
   if (remoteVideo) remoteVideo.srcObject = null;
+
   currentRoomId = null;
   isCallerRole = false;
-  setCallState(false);
+  setCallState(false, false);
   syncChatChannel();
 }
 
@@ -1172,16 +1435,10 @@ window.addEventListener("DOMContentLoaded", () => {
   currentFcmToken = savedToken;
   updateTokenDisplay(savedToken);
 
-  const savedId = localStorage.getItem("vong_call_my_id") || "";
-  if (savedId) {
-    document.getElementById("myId").value = savedId;
-    saveUserToFirestore(savedId, savedToken, true).catch(() => {});
-    listenForIncomingCalls(savedId);
-  }
-
+  setCallState(false, false);
   switchMainTab("call");
-  listenUsersList();
-  syncChatChannel();
+  renderCallLogs();
+  initSingleIdDeviceLock();
 
   const params = new URLSearchParams(window.location.search);
   const incomingRoom = params.get("incoming_room_id");
