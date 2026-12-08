@@ -1,0 +1,8 @@
+{
+  "appId": "com.vongvilay.callapp",
+  "appName": "Vong Call",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
