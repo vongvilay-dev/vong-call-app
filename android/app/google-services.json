@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "337156556228",
+    "project_id": "vong-call-app",
+    "storage_bucket": "vong-call-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:337156556228:android:282655e6ae2aed81b31091",
+        "android_client_info": {
+          "package_name": "com.vongvilay.callapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDi-GBx7mC5w6tp5VMB8Z-MuiPJQ9LHNLY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
