@@ -3,12 +3,12 @@ apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace "com.vongvilay.callapp"
-    compileSdkVersion 34
+    compileSdk 34
 
     defaultConfig {
         applicationId "com.vongvilay.callapp"
-        minSdkVersion 23
-        targetSdkVersion 34
+        minSdk 23
+        targetSdk 34
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
