@@ -38,6 +38,9 @@ let mediaRecorder = null;
 let audioChunks = [];
 let isRecordingVoice = false;
 
+let photoCamStream = null;
+let photoCamFacing = "user";
+
 function setStatus(msg) {
   document.getElementById("statusText").textContent = msg;
   console.log("[VongCall]", msg);
@@ -93,6 +96,9 @@ function switchMainTab(tab) {
   document.getElementById("callSection").style.display = isCall ? "block" : "none";
   document.getElementById("chatMenuSection").style.display = isCall ? "none" : "flex";
   document.getElementById("chatRoomSection").style.display = "flex";
+  if (!isCall) {
+    markMessagesAsRead();
+  }
 }
 
 function setCallState(inCall) {
@@ -245,12 +251,45 @@ function onIdentityChange() {
   listenUsersList();
 }
 
+async function markMessagesAsRead() {
+  const myId = getMyIdValue();
+  if (!activeChatKey || !myId || document.hidden) return;
+
+  try {
+    const snap = await db.collection("chats")
+      .doc(activeChatKey)
+      .collection("messages")
+      .where("readByPeer", "==", false)
+      .limit(50)
+      .get();
+
+    const batch = db.batch();
+    let count = 0;
+    snap.forEach((doc) => {
+      const data = doc.data();
+      if (data.kind !== "typing_ping" && data.senderId && data.senderId !== myId) {
+        batch.update(doc.ref, {
+          readByPeer: true,
+          readAt: Date.now()
+        });
+        count++;
+      }
+    });
+    if (count > 0) {
+      await batch.commit();
+    }
+  } catch (_) {}
+}
+
 function syncChatChannel() {
   const nextKey = resolveChatKey();
   const peerId = activePeerId || getTargetIdValue();
   listenPeerPresence(peerId);
 
-  if (nextKey === activeChatKey) return;
+  if (nextKey === activeChatKey) {
+    markMessagesAsRead();
+    return;
+  }
   if (chatMessagesUnsub) {
     chatMessagesUnsub();
     chatMessagesUnsub = null;
@@ -276,9 +315,10 @@ function syncChatChannel() {
     .onSnapshot((snap) => {
       const myId = getMyIdValue();
       let latestTypingText = "";
+      let hasUnreadFromPeer = false;
 
       if (snap.empty) {
-        listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີຂໍ້ຄວາມ — ສົ່ງຂໍ້ຄວາມ, ຮູບ, ສຽງ, ຫຼື ໂລເຄຊັ່ນໄດ້ເລີຍ</div>`;
+        listEl.innerHTML = `<div class="chat-empty">ຍັງບໍ່ມີຂໍ້ຄວາມ — ສົ່ງຂໍ້ຄວາມ, ຮູບ, ຖ່າຍຮູບ, ສຽງ, ຫຼື ໂລເຄຊັ່ນໄດ້ເລີຍ</div>`;
         return;
       }
 
@@ -293,6 +333,10 @@ function syncChatChannel() {
         }
 
         const isMe = m.senderId === myId;
+        if (!isMe && !m.readByPeer) {
+          hasUnreadFromPeer = true;
+        }
+
         const div = document.createElement("div");
         div.className = `msg ${isMe ? "me" : "other"}`;
 
@@ -322,15 +366,24 @@ function syncChatChannel() {
           bodyHtml = `<div>${escapeHtml(m.text || "")}</div>`;
         }
 
+        const readHtml = isMe
+          ? `<div class="msg-read-status ${m.readByPeer ? "seen" : ""}">${m.readByPeer ? "✓✓ ອ່ານແລ້ວ" : "✓ ສົ່ງແລ້ວ"}</div>`
+          : "";
+
         div.innerHTML = `
           <div class="msg-meta">${isMe ? "ຂ້ອຍ" : escapeHtml(m.senderId || "ປາຍທາງ")} · ${timeStr}</div>
           ${bodyHtml}
+          ${readHtml}
         `;
         listEl.appendChild(div);
       });
 
       typingEl.textContent = latestTypingText;
       listEl.scrollTop = listEl.scrollHeight;
+
+      if (hasUnreadFromPeer) {
+        markMessagesAsRead();
+      }
     });
 }
 
@@ -362,6 +415,7 @@ async function notifyTyping() {
       kind: "typing_ping",
       senderId: myId,
       receiverId: peerId,
+      readByPeer: true,
       createdAt: Date.now()
     }).catch(() => {});
 }
@@ -387,6 +441,8 @@ async function writeMessage(payload) {
       senderId: myId,
       receiverId: peerId || "",
       roomId: currentRoomId || "",
+      readByPeer: false,
+      readAt: null,
       createdAt: Date.now(),
       ...payload
     });
@@ -439,6 +495,91 @@ async function uploadBlobOrFile(blobOrFile, folder, fileName) {
     reader.onerror = reject;
     reader.readAsDataURL(blobOrFile);
   });
+}
+
+// ກ້ອງຖ່າຍຮູບໃນເມນູຮູບພາບ
+async function startPhotoCameraStream() {
+  stopPhotoCameraStream();
+  const videoEl = document.getElementById("photoCamVideo");
+  photoCamStream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: photoCamFacing },
+    audio: false
+  });
+  videoEl.srcObject = photoCamStream;
+}
+
+function stopPhotoCameraStream() {
+  if (photoCamStream) {
+    photoCamStream.getTracks().forEach((t) => t.stop());
+    photoCamStream = null;
+  }
+}
+
+async function openCameraModal() {
+  const myId = getMyIdValue();
+  const peerId = activePeerId || getTargetIdValue();
+  if (!myId || (!currentRoomId && !peerId)) {
+    setStatus("ກະລຸນາບັນທຶກ ID ຂອງທ່ານ ແລະ ເລືອກ ID ປາຍທາງກ່ອນເປີດກ້ອງ");
+    return;
+  }
+
+  try {
+    document.getElementById("cameraModal").style.display = "flex";
+    await startPhotoCameraStream();
+  } catch (err) {
+    closeCameraModal();
+    setStatus(`ເປີດກ້ອງບໍ່ໄດ້: ${err.message}`);
+  }
+}
+
+async function switchCameraFacing() {
+  photoCamFacing = photoCamFacing === "user" ? "environment" : "user";
+  try {
+    await startPhotoCameraStream();
+  } catch (err) {
+    setStatus(`ສະຫຼັບກ້ອງບໍ່ໄດ້: ${err.message}`);
+  }
+}
+
+function closeCameraModal() {
+  stopPhotoCameraStream();
+  document.getElementById("cameraModal").style.display = "none";
+}
+
+async function captureAndSendPhoto() {
+  const videoEl = document.getElementById("photoCamVideo");
+  const canvas = document.getElementById("photoCamCanvas");
+  if (!videoEl.videoWidth || !videoEl.videoHeight) {
+    setStatus("ກ້ອງຍັງບໍ່ພ້ອມ");
+    return;
+  }
+
+  canvas.width = videoEl.videoWidth;
+  canvas.height = videoEl.videoHeight;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+
+  canvas.toBlob(async (blob) => {
+    if (!blob) {
+      setStatus("ຖ່າຍຮູບບໍ່ສຳເລັດ");
+      return;
+    }
+    closeCameraModal();
+    setStatus("ກຳລັງສົ່ງຮູບທີ່ຖ່າຍ...");
+    try {
+      const fileName = `camera_${Date.now()}.jpg`;
+      const url = await uploadBlobOrFile(blob, "image", fileName);
+      await writeMessage({
+        kind: "image",
+        fileName,
+        text: "ຮູບຖ່າຍຈາກກ້ອງ",
+        mediaUrl: url
+      });
+      setStatus("ສົ່ງຮູບຈາກກ້ອງສຳເລັດແລ້ວ");
+    } catch (err) {
+      setStatus(`ສົ່ງຮູບບໍ່ສຳເລັດ: ${err.message}`);
+    }
+  }, "image/jpeg", 0.82);
 }
 
 async function handleMediaFile(event, kind) {
@@ -543,6 +684,7 @@ setInterval(() => {
 }, 30000);
 
 window.addEventListener("beforeunload", () => {
+  stopPhotoCameraStream();
   const myId = getMyIdValue();
   if (myId) {
     db.collection("users").doc(myId).set({
