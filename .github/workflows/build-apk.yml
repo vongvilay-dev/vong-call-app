@@ -110,14 +110,7 @@ jobs:
         run: |
           cd android
           sed -i "/apply from: ['\"]variables\.gradle['\"]/d" app/build.gradle
-          python3 -c '
-from pathlib import Path
-import re
-p = Path("app/build.gradle")
-txt = p.read_text(encoding="utf-8")
-txt = re.sub(r"(?s)\btask\s+clean\b.*?\{.*?\n\}", "", txt)
-p.write_text(txt, encoding="utf-8")
-'
+          sed -i '/task clean(/,/^}/d' app/build.gradle
           ./gradlew assembleDebug
 
       - name: Upload APK artifact
