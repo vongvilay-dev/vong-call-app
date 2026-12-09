@@ -30,8 +30,10 @@ class MainActivity : BridgeActivity() {
         super.onResume()
         val cachedToken = getSharedPreferences("vong_call_prefs", MODE_PRIVATE)
             .getString("fcm_token", null)
-        if (!cachedToken.isNullOrEmpty()) {
+        if (!cachedToken.isNullOrBlank()) {
             sendTokenToWebView(cachedToken)
+        } else {
+            fetchAndSendFcmToken()
         }
     }
 
@@ -39,6 +41,17 @@ class MainActivity : BridgeActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingCallIntent(intent)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RUNTIME_PERMS) {
+            fetchAndSendFcmToken()
+        }
     }
 
     private fun requestRuntimePermissionsIfNeeded() {
@@ -103,14 +116,21 @@ class MainActivity : BridgeActivity() {
             val escapedToken = escapeJsString(token)
             val js = """
                 (function() {
-                  try {
-                    localStorage.setItem('vong_call_fcm_token', '$escapedToken');
-                    if (typeof window.onNativeFcmToken === 'function') {
-                      window.onNativeFcmToken('$escapedToken');
+                  function deliverToken(attemptsLeft) {
+                    try {
+                      localStorage.setItem('vong_call_fcm_token', '$escapedToken');
+                      if (typeof window.onNativeFcmToken === 'function') {
+                        window.onNativeFcmToken('$escapedToken');
+                        return;
+                      }
+                      if (attemptsLeft > 0) {
+                        setTimeout(function() { deliverToken(attemptsLeft - 1); }, 600);
+                      }
+                    } catch (err) {
+                      console.error('[VongCall] Error passing FCM token:', err);
                     }
-                  } catch (err) {
-                    console.error('[VongCall] Error passing FCM token:', err);
                   }
+                  deliverToken(5);
                 })();
             """.trimIndent()
 
@@ -149,4 +169,3 @@ class MainActivity : BridgeActivity() {
         }
     }
 }
- 
