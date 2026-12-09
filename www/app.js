@@ -1088,13 +1088,16 @@ function toggleCameraVideo() {
   refreshInCallControlsUI(true);
   setStatus(isCameraOff ? "ປິດວິດີໂອແລ້ວ" : "ເປີດວິດີໂອແລ້ວ");
 }
-
 async function switchLocalCameraFacing() {
   const prevFacing = localFacingMode;
   const nextFacing = prevFacing === "user" ? "environment" : "user";
 
   try {
-    setStatus(nextFacing === "environment" ? "ກຳລັງປິດກ້ອງໜ້າ ແລະ ເປີດກ້ອງຫຼັງ..." : "ກຳລັງປິດກ້ອງຫຼັງ ແລະ ເປີດກ້ອງໜ້າ...");
+    setStatus(
+      nextFacing === "environment"
+        ? "ກຳລັງປິດກ້ອງໜ້າ ແລະ ເປີດກ້ອງຫຼັງ..."
+        : "ກຳລັງປິດກ້ອງຫຼັງ ແລະ ເປີດກ້ອງໜ້າ..."
+    );
 
     if (localStream) {
       localStream.getVideoTracks().forEach((track) => {
@@ -1116,6 +1119,47 @@ async function switchLocalCameraFacing() {
         audio: false
       });
     }
+
+    const newVideoTrack = nextVideoStream.getVideoTracks()[0];
+    if (!newVideoTrack) {
+      throw new Error("ບໍ່ພົບ track ວິດີໂອຂອງກ້ອງໃໝ່");
+    }
+    newVideoTrack.enabled = !isCameraOff;
+
+    if (peerConnection && !isSharingScreen) {
+      const videoSender = peerConnection
+        .getSenders()
+        .find((s) => s.track && s.track.kind === "video");
+      if (videoSender) {
+        await videoSender.replaceTrack(newVideoTrack);
+      }
+    }
+
+    const audioTracks = localStream ? localStream.getAudioTracks() : [];
+    localStream = new MediaStream([...audioTracks, newVideoTrack]);
+
+    const localVideoEl = document.getElementById("localVideo");
+    if (localVideoEl && !isSharingScreen) {
+      localVideoEl.srcObject = localStream;
+      localVideoEl.play().catch(() => {});
+    }
+
+    localFacingMode = nextFacing;
+    renderVideoStageLayout();
+    refreshInCallControlsUI(true);
+    setStatus(
+      localFacingMode === "environment"
+        ? "ສະຫຼັບເປັນກ້ອງຫຼັງແລ້ວ"
+        : "ສະຫຼັບເປັນກ້ອງໜ້າແລ້ວ"
+    );
+  } catch (err) {
+    localFacingMode = prevFacing;
+    renderVideoStageLayout();
+    refreshInCallControlsUI(true);
+    setStatus(`ສະຫຼັບກ້ອງບໍ່ໄດ້: ${err.message}`);
+  }
+}
+
 
     const newVideoTrack = nextVideoStream.getVideoTracks()[0];
     if (!newVideoTrack) {
