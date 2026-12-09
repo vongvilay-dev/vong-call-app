@@ -1088,6 +1088,7 @@ function toggleCameraVideo() {
   refreshInCallControlsUI(true);
   setStatus(isCameraOff ? "ປິດວິດີໂອແລ້ວ" : "ເປີດວິດີໂອແລ້ວ");
 }
+
 async function switchLocalCameraFacing() {
   const prevFacing = localFacingMode;
   const nextFacing = prevFacing === "user" ? "environment" : "user";
@@ -1153,110 +1154,6 @@ async function switchLocalCameraFacing() {
         : "ສະຫຼັບເປັນກ້ອງໜ້າແລ້ວ"
     );
   } catch (err) {
-    localFacingMode = prevFacing;
-    renderVideoStageLayout();
-    refreshInCallControlsUI(true);
-    setStatus(`ສະຫຼັບກ້ອງບໍ່ໄດ້: ${err.message}`);
-  }
-}
-
-
-    const newVideoTrack = nextVideoStream.getVideoTracks()[0];
-    if (!newVideoTrack) {
-      throw new Error("ບໍ່ພົບ track ວິດີໂອຂອງກ້ອງໃໝ່");
-    }
-    newVideoTrack.enabled = !isCameraOff;
-
-    if (peerConnection && !isSharingScreen) {
-      const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
-      if (videoSender) {
-        await videoSender.replaceTrack(newVideoTrack);
-      }
-    }
-
-    const audioTracks = localStream ? localStream.getAudioTracks() : [];
-    localStream = new MediaStream([...audioTracks, newVideoTrack]);
-
-    const localVideoEl = document.getElementById("localVideo");
-    if (localVideoEl && !isSharingScreen) {
-      localVideoEl.srcObject = localStream;
-      localVideoEl.play().catch(() => {});
-    }
-
-    localFacingMode = nextFacing;
-    renderVideoStageLayout();
-    refreshInCallControlsUI(true);
-    setStatus(localFacingMode === "environment" ? "ສະຫຼັບເປັນກ້ອງຫຼັງແລ້ວ" : "ສະຫຼັບເປັນກ້ອງໜ້າແລ້ວ");
-  } catch (err) {
-    localFacingMode = prevFacing;
-    renderVideoStageLayout();
-    refreshInCallControlsUI(true);
-    setStatus(`ສະຫຼັບກ້ອງບໍ່ໄດ້: ${err.message}`);
-  }
-}
-
-    await new Promise((resolve) => setTimeout(resolve, 120));
-
-    let nextVideoStream = null;
-    try {
-      nextVideoStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: nextFacing } },
-        audio: false
-      });
-    } catch (_) {
-      nextVideoStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: nextFacing } },
-        audio: false
-      });
-    }
-
-    const newVideoTrack = nextVideoStream.getVideoTracks()[0];
-    if (!newVideoTrack) {
-      throw new Error("ບໍ່ພົບ track ວິດີໂອຂອງກ້ອງໃໝ່");
-    }
-    newVideoTrack.enabled = !isCameraOff;
-
-    if (peerConnection && !isSharingScreen) {
-      const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
-      if (videoSender) {
-        await videoSender.replaceTrack(newVideoTrack);
-      }
-    }
-
-    const audioTracks = localStream ? localStream.getAudioTracks() : [];
-    localStream = new MediaStream([...audioTracks, newVideoTrack]);
-
-    const localVideoEl = document.getElementById("localVideo");
-    if (localVideoEl && !isSharingScreen) {
-      localVideoEl.srcObject = localStream;
-    }
-
-    localFacingMode = nextFacing;
-    renderVideoStageLayout();
-    refreshInCallControlsUI(true);
-    setStatus(localFacingMode === "environment" ? "ສະຫຼັບເປັນກ້ອງຫຼັງແລ້ວ" : "ສະຫຼັບເປັນກ້ອງໜ້າແລ້ວ");
-  } catch (err) {
-    try {
-      const fallbackStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: prevFacing } },
-        audio: false
-      });
-      const fallbackTrack = fallbackStream.getVideoTracks()[0];
-      if (fallbackTrack) {
-        fallbackTrack.enabled = !isCameraOff;
-        if (peerConnection && !isSharingScreen) {
-          const videoSender = peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
-          if (videoSender) {
-            await videoSender.replaceTrack(fallbackTrack);
-          }
-        }
-        const audioTracks = localStream ? localStream.getAudioTracks() : [];
-        localStream = new MediaStream([...audioTracks, fallbackTrack]);
-        const localVideoEl = document.getElementById("localVideo");
-        if (localVideoEl && !isSharingScreen) localVideoEl.srcObject = localStream;
-      }
-    } catch (_) {}
-
     localFacingMode = prevFacing;
     renderVideoStageLayout();
     refreshInCallControlsUI(true);
